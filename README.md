@@ -72,7 +72,7 @@ Comparison from each project's public docs at the time of writing; check their s
 
 - **One click** — left-click the menu bar icon to lock or unlock your default vault. Right-click (or Control-click)
   for every vault (Unlock… / Lock, **Open in Finder** or **Unlock & Open…**), Lock All, New Vault…, Add Existing
-  Vault…, Settings…. Hover the icon for its state and what a click does.
+  Vault…, Settings….
 - **Welcome window** on first launch (once, also after an update): where the icon lives, that the password is never
   stored, a **Launch at login** switch and a first step. Reopen it from **Settings → Welcome Guide…**.
 - **Icon hidden by a full menu bar?** Open VaultBar again from Applications or Raycast: it opens Settings. While a
