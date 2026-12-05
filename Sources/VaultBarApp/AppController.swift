@@ -306,9 +306,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
                        accessibilityDescription: nil)
         image?.accessibilityDescription = "VaultBar: \(state)"
         statusItem?.button?.image = image
-        statusItem?.button?.toolTip = "VaultBar: \(state)" + (config.vault(named: nil).map {
-            ". Click to unlock or lock \($0.name). Right-click for the menu."
-        } ?? ". Click for the menu.")
+        // No toolTip: on macOS 27 a status-item tooltip can stick on screen and follow the pointer (stray banner).
     }
 
     private func mountPoint(_ vault: Vault) -> String? { mounted.mountPoint(of: vault) }
