@@ -20,34 +20,34 @@ enum GuideApp {
     }
 
     /// A release with Added/Changed entries that deliberately gets no What's New page: set to that version.
-    static let reviewedFor = "0.5.3"
+    static let reviewedFor = "0.6.0"
 
     static let tour: [GuidePage] = [
-        GuidePage(tour: "menu-bar", introduced: "NEXT",
+        GuidePage(tour: "menu-bar", introduced: "0.6.0",
                   title: "VaultBar lives in the menu bar",
                   text: "Click the notebook icon to unlock or lock your default vault. Right-click or Control-click it for every vault, Settings… and VaultBar Guide, which opens this guide again.",
                   picture: "The menu bar notebook icon with its menu open: the Work vault, Lock All, Settings… and VaultBar Guide.", art: .menuBar),
-        GuidePage(tour: "add-vault", introduced: "NEXT",
+        GuidePage(tour: "add-vault", introduced: "0.6.0",
                   title: "Create a vault or add one you have",
                   text: "New Vault… makes an encrypted disk image and warns about weak passwords and folders that sync to a cloud. Add Existing Vault… adds an encrypted .sparsebundle or .dmg you already have.",
                   picture: "The New Vault window for a vault named Photos, with a reminder to save the password first.", art: .newVault),
-        GuidePage(tour: "unlock", introduced: "NEXT",
+        GuidePage(tour: "unlock", introduced: "0.6.0",
                   title: "You type the password every time",
                   text: "Unlock… asks for the vault's password in a small window and never stores it: no Keychain, no clipboard. Read & Write or Read-Only picks the mode before you press Return; ⌘R switches it.",
                   picture: "The unlock window for the Work vault in Read & Write mode, with the password typed.", art: .unlock),
-        GuidePage(tour: "auto-lock", introduced: "NEXT",
+        GuidePage(tour: "auto-lock", introduced: "0.6.0",
                   title: "It locks itself",
                   text: "By default your vaults lock on sleep, when the screen locks and after 15 idle minutes; change it in Settings. Pause Auto-Lock for 1 Hour in the menu keeps them open for a long job; sleep still locks.",
                   picture: "Settings, Auto-lock: lock on sleep, when the screen locks and after 15 idle minutes.", art: .autoLock),
-        GuidePage(tour: "panic", introduced: "NEXT",
+        GuidePage(tour: "panic", introduced: "0.6.0",
                   title: "Lock every vault at once",
                   text: "The panic hotkey, ⌃⌥⌘L unless you pick another in Settings, locks every vault from any app, busy ones too unless you turn off Force busy vaults. ⌥-click the menu bar icon to lock all without forcing.",
                   picture: "Settings, Panic lock: the hotkey Control-Option-Command-L and Force busy vaults on.", art: .panic),
-        GuidePage(tour: "vault-options", introduced: "NEXT",
+        GuidePage(tour: "vault-options", introduced: "0.6.0",
                   title: "Each vault has its own options",
                   text: "In Settings, a vault can unlock Read-only, stay Hidden from Finder or mount at a Private Folder… that exists only while it is unlocked. The star makes it the default vault.",
                   picture: "The Work vault in Settings: default star, Hidden from Finder on and a private mount folder.", art: .vaultOptions),
-        GuidePage(tour: "scripts", introduced: "NEXT",
+        GuidePage(tour: "scripts", introduced: "0.6.0",
                   title: "Links, scripts and the command line",
                   text: "The vaultbar command, vaultbar:// links and Raycast Script Commands unlock, lock and open your vaults too. The password is still typed in VaultBar's own window.",
                   picture: "A terminal running vaultbar unlock Work and vaultbar lock --all, and an Unlock Work Raycast command.", art: .scripts)
@@ -56,7 +56,7 @@ enum GuideApp {
     /// What's New pages, one per feature worth showing after an update. The adoption release starts with the
     /// standard page that points existing users at the tour.
     static let news: [GuidePage] = [
-        GuidePage(news: "guide", introduced: "NEXT",
+        GuidePage(news: "guide", introduced: "0.6.0",
                   title: "New: the VaultBar Guide",
                   text: "A short guide walks through unlocking, auto-lock, the panic hotkey, vault options and scripting. Open it any time from VaultBar Guide in the menu bar menu, in About or in Settings.",
                   picture: "The first page of the VaultBar Guide.", art: .menuBar, guide: "menu-bar")

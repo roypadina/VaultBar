@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-08
+
 ### Added
 - The VaultBar Guide: a short paged tour of the menu bar icon, new and existing vaults, the unlock window, auto-lock, the panic hotkey, each vault's options, and links, scripts and the command line. It opens once on a fresh install, after the Welcome window; open it any time from VaultBar Guide in the menu bar menu, About or Settings. Skip closes it on any page.
 - What's New after updates: when an update brings new features, a short What's New window shows them, once. A launch by the login item (at login, or a restart after a crash) and the copy that takes over after an upgrade open nothing; the menu marks "What's New in VaultBar" as New until you open it. Turn it off in Settings › Guide › Show What's New after updates.
