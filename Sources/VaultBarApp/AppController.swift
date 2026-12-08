@@ -722,8 +722,8 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     /// Keyboard/mouse only, so a local agent working in a vault doesn't count as activity.
-    private func idleSeconds() -> TimeInterval {
-        CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+    private func idleSeconds(_ type: CGEventType = CGEventType(rawValue: ~0)!) -> TimeInterval {
+        CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: type)
     }
 
     private var pauseTitle: String {
@@ -987,10 +987,12 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     private func maybeShowSupportPrompt(now: Date = Date()) {
         refresh()
         // Not now: VaultBar's own UI or work in progress, a vault (still or again) unlocked, just after the panic
-        // hotkey, nobody at the desk, or a call.
+        // hotkey, nobody at the desk, a call, or not settled (typing, a mouse button held, a menu open).
         guard !Instance.isHeadless, activity.isIdle, !config.vaults.contains(where: { mountPoint($0) != nil }),
               !GuideWindow.isShowing, !GuideLauncher.quietForSupport(now: now),
               now.timeIntervalSince(panicAt) > 60, !screenLocked, idleSeconds() < 5, !SupportPanel.micInUse(),
+              idleSeconds(.keyDown) > 2, NSEvent.pressedMouseButtons == 0,
+              RunLoop.main.currentMode != .eventTracking, !SupportPanel.menuOpen(),
               !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }),
               let installDate = UserDefaults.standard.object(forKey: Self.supportInstallDateKey) as? Date,
               supportPrompt.mayAsk(now: now, installDate: installDate,
@@ -1010,6 +1012,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         let defaults = UserDefaults.standard
         SupportPanel.show(vaultLocks: defaults.integer(forKey: Self.supportAllLocksKey),
                           unlocks: defaults.integer(forKey: Self.supportUnlocksKey),
+                          since: defaults.object(forKey: Self.supportInstallDateKey) as? Date,
                           statusItemWindow: statusItem?.button?.window,
                           onAnswer: { [weak self] answer in self?.answerSupportPrompt(answer, record: record) },
                           onClosed: { [weak self] in self?.supportPromptShowing = false })
