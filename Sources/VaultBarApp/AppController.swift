@@ -465,9 +465,9 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     @objc func checkForUpdates() { Updates.check() }
-    @objc private func showGuide() { GuideWindow.showTour() }
-    @objc private func showNews() { GuideWindow.showNews() }
-    @objc private func showAllNews() { GuideWindow.showAllNews() }
+    @objc private func showGuide() { supportPromptMakeWay(); GuideWindow.showTour() }
+    @objc private func showNews() { supportPromptMakeWay(); GuideWindow.showNews() }
+    @objc private func showAllNews() { supportPromptMakeWay(); GuideWindow.showAllNews() }
 
     private func menuItem(_ title: String, _ action: Selector, key: String = "", target: AnyObject? = nil) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: key)

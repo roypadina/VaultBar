@@ -100,8 +100,8 @@ struct GuidePicture: View {
             .background(.bar)
             VStack(alignment: .leading, spacing: 0) {
                 menuRow("Work (default) — Locked", symbol: "lock.fill", dim: true)
-                menuRow("Unlock…")
-                menuRow("Unlock & Open…")
+                menuRow("Unlock…", indent: true)
+                menuRow("Unlock & Open…", indent: true)
                 menuDivider
                 menuRow("Lock All", dim: true)
                 menuRow("Pause Auto-Lock for 1 Hour")
@@ -138,7 +138,7 @@ struct GuidePicture: View {
 
     private var menuDivider: some View { Divider().padding(.vertical, 3) }
 
-    private func menuRow(_ title: String, symbol: String? = nil, key: String? = nil, dim: Bool = false,
+    private func menuRow(_ title: String, symbol: String? = nil, key: String? = nil, indent: Bool = false, dim: Bool = false,
                          highlighted: Bool = false) -> some View {
         HStack(spacing: 5) {
             if let symbol { Image(systemName: symbol).font(.system(size: 10)) }
@@ -148,6 +148,7 @@ struct GuidePicture: View {
         }
         .foregroundStyle(highlighted ? AnyShapeStyle(.white) : dim ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
         .font(.system(size: 12))
+        .padding(.leading, indent ? 14 : 0)  // the vault's commands sit indented under its name
         .padding(.horizontal, 8).frame(height: 15)
         .background(highlighted ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 4))
     }
