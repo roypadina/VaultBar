@@ -58,7 +58,11 @@ scheme), installs its login agent and removes everything again at the end.
 
 1. **Fork** and branch: `git checkout -b feat/my-thing`.
 2. Make your change; run `swift test` and try it in the packaged app.
-3. Match the surrounding style; no drive-by refactors.
+3. Match the surrounding style; no drive-by refactors. A change users can see (new feature, changed behaviour, moved or
+   renamed control) also updates `Sources/VaultBarApp/GuideContent.swift`: a What's New page stamped `"NEXT"` (or
+   `updated: "NEXT"` + `changed:` on the feature's existing page), every guide page that describes it, and the
+   CHANGELOG. Fixes get no page. `swift test --filter VaultBarAppTests` checks the pages;
+   `dist/VaultBar.app/Contents/MacOS/VaultBar --render-guide <dir>` renders them, light and dark.
 4. Open a **Pull Request** against `main`. CI must be green and the maintainer must approve.
 
 ## Commit messages

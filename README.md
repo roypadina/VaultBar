@@ -75,6 +75,8 @@ Comparison from each project's public docs at the time of writing; check their s
   Vault…, Settings….
 - **Welcome window** on first launch (once, also after an update): where the icon lives, that the password is never
   stored, a **Launch at login** switch and a first step. Reopen it from **Settings → Welcome Guide…**.
+- **VaultBar Guide** in the menu bar menu (also in About and Settings) opens a short tour. After an update with new
+  features, a short What's New window shows them once.
 - **Icon hidden by a full menu bar?** Open VaultBar again from Applications or Raycast: it opens Settings. While a
   window is open, VaultBar shows a Dock icon and a real menu bar (About, Settings…, Hide, Quit, Edit, Window).
 - **Open in Finder after unlocking** (optional setting), or per vault with Open / `vaultbar://open`.
