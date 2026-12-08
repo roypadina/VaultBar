@@ -41,7 +41,7 @@ enum SupportPanel {
     /// Transparent room around the card: shadow on top/right, coffee burst on left/bottom.
     static let insets = EdgeInsets(top: 12, leading: 48, bottom: 48, trailing: 12)
 
-    static func show(vaultLocks: Int, unlocks: Int, statusItemWindow: NSWindow?,
+    static func show(vaultLocks: Int, unlocks: Int, since: Date? = nil, statusItemWindow: NSWindow?,
                      onAnswer: @escaping (SupportPromptState.Answer) -> Void,
                      onClosed: @escaping @MainActor () -> Void) {
         guard panel == nil else { return }
@@ -58,7 +58,7 @@ enum SupportPanel {
         p.isOpaque = false
         p.hidesOnDeactivate = false
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        let host = NSHostingView(rootView: SupportPromptView(vaultLocks: vaultLocks, unlocks: unlocks))
+        let host = NSHostingView(rootView: SupportPromptView(vaultLocks: vaultLocks, unlocks: unlocks, since: since))
         p.contentView = host
         let size = host.fittingSize
         let visible = screen.visibleFrame  // card lands 12pt in from the top-right corner (= the insets)
@@ -70,7 +70,7 @@ enum SupportPanel {
         self.onAnswer = onAnswer
         self.onClosed = onClosed
         AccessibilityNotification.Announcement(
-            "VaultBar: \(vaultLocks.formatted()) times locked up tight. Tip a coffee on Ko-fi? Options are in the VaultBar menu: right-click its icon."
+            "VaultBar: \(vaultLocks.formatted()) vault locks\(SupportPromptView.sinceText(since).map { " since \($0)" } ?? ""), locked up tight. Tip a coffee on Ko-fi? Options are in the VaultBar menu: right-click its icon."
         ).post()
         Task {  // unanswered 5 min, or 2 min without input (walked off): fade away as "Ask me in 2 weeks"
             for _ in 0..<20 {
@@ -86,6 +86,17 @@ enum SupportPanel {
     /// Keyboard/mouse only, same measure as auto-lock's idle time.
     private static func idleSeconds() -> TimeInterval {
         CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+    }
+
+    /// Another app's menu is on screen (a pop-up-menu-level window). Reads only layer, owner pid and alpha, which
+    /// need no Screen Recording permission (window names would).
+    static func menuOpen() -> Bool {
+        let me = Int(getpid()), level = Int(CGWindowLevelForKey(.popUpMenuWindow))
+        return (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? [])
+            .contains {
+                $0[kCGWindowLayer as String] as? Int == level && $0[kCGWindowOwnerPID as String] as? Int != me
+                    && ($0[kCGWindowAlpha as String] as? Double ?? 0) > 0
+            }
     }
 
     /// The default input device is recording for some app (a call, dictation). Reading it needs no mic permission.
@@ -162,6 +173,8 @@ enum SupportPanel {
 struct SupportPromptView: View {
     let vaultLocks: Int
     let unlocks: Int
+    /// Counting starts at the update that added the card: the title says since when (house rule: literally true).
+    var since: Date? = nil
     var settled = false  // start fully printed, no entry animation (screenshot renders)
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -179,7 +192,17 @@ struct SupportPromptView: View {
 
     private static let width: CGFloat = 340
     private static let radius: CGFloat = 18
-    private var title: String { "\(vaultLocks.formatted()) times locked up tight. 🎯" }
+    /// "30 Nov", or "30 Nov 2026" when not this year.
+    static func sinceText(_ date: Date?, now: Date = Date()) -> String? {
+        guard let date else { return nil }
+        let sameYear = Calendar.current.isDate(date, equalTo: now, toGranularity: .year)
+        return date.formatted(sameYear ? .dateTime.day().month(.abbreviated) : .dateTime.day().month(.abbreviated).year())
+    }
+
+    private var title: String {
+        let since = Self.sinceText(self.since).map { " since \($0)" } ?? ""
+        return "\(vaultLocks.formatted()) vault locks\(since).\nLocked up tight. 🎯"
+    }
 
     var body: some View {
         card

@@ -79,6 +79,11 @@ struct SettingsView: View {
             } footer: {
                 Text("One Unlock, one Lock and one Open script for each vault.").foregroundStyle(.secondary)
             }
+            Section("Guide") {
+                GuideSettingsToggle()
+                Button("VaultBar Guide") { GuideWindow.showTour() }
+                    .help("A short tour of unlocking, auto-lock, the panic hotkey, vault options and scripting")
+            }
             Section {
                 LabeledContent("VaultBar \(version)") {
                     HStack {
@@ -345,6 +350,10 @@ struct AboutView: View {
 
             Link("Report an issue", destination: URL(string: "https://github.com/roypadina/VaultBar/issues")!)
                 .font(.callout)
+            Button("VaultBar Guide") { GuideWindow.showTour() }
+                .buttonStyle(.link)
+                .font(.callout)
+                .help("A short tour of unlocking, auto-lock, the panic hotkey, vault options and scripting")
 
             Divider()
 

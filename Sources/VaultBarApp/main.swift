@@ -20,12 +20,43 @@ if arguments.count == 2, ["--render-settings", "--render-newvault"].contains(arg
     let content: AnyView
     switch arguments[0] {
     case "--render-newvault": content = AnyView(NewVaultView(controller: controller, close: {}))
-    default: content = AnyView(SettingsView(controller: controller, height: 1036)) // the whole form, unscrolled
+    default: content = AnyView(SettingsView(controller: controller, height: 1149)) // the whole form, unscrolled
     }
+    renderPNG(content, to: URL(fileURLWithPath: arguments[1]))
+    exit(0)
+}
+
+// `VaultBar --render-guide [dir]`: every Guide and What's New page, light and dark, as `tour-<id>.png`,
+// `tour-<id>-dark.png`, `news-<id>…` (default $RENDER_GUIDE or $TMPDIR/guide-renders/VaultBar). The pictures carry
+// their own made-up vaults; nothing reads the config, hdiutil or the guide's state. Shows no window.
+if arguments.first == "--render-guide", arguments.count <= 2 {
+    _ = NSApplication.shared
+    let dir = URL(fileURLWithPath: arguments.count == 2 ? arguments[1]
+        : ProcessInfo.processInfo.environment["RENDER_GUIDE"] ?? NSTemporaryDirectory() + "guide-renders/VaultBar", isDirectory: true)
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    var ok = true
+    for (prefix, pages) in [("tour", GuideApp.tour), ("news", GuideApp.news)] {
+        let labels = prefix == "news" ? pages.map { GuidePageLabel(badge: GuideSchedule.badge($0, seen: "0").text) } : nil
+        for (i, page) in pages.enumerated() {
+            for dark in [false, true] {
+                let model = GuideModel(pages: pages, labels: labels, isNews: prefix == "news")
+                model.page = i
+                let view = GuideView(model: model, close: {}).background(Color(nsColor: .windowBackgroundColor))
+                ok = renderPNG(AnyView(view), dark: dark, to: dir.appendingPathComponent("\(prefix)-\(page.id)\(dark ? "-dark" : "").png")) && ok
+            }
+        }
+    }
+    print(ok ? "wrote \(dir.path)" : "couldn't write every page to \(dir.path)")
+    exit(ok ? 0 : 1)
+}
+
+/// Draws `content` offscreen at 2x into a PNG. False if it couldn't be written.
+@MainActor @discardableResult
+func renderPNG(_ content: AnyView, dark: Bool = false, to url: URL) -> Bool {
     let view = NSHostingView(rootView: content.environment(\.controlActiveState, .key))
     view.frame.size = view.fittingSize
     let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
-    window.appearance = NSAppearance(named: .aqua)
+    window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     window.contentView = view
     view.layoutSubtreeIfNeeded()
     let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width) * 2,
@@ -33,8 +64,7 @@ if arguments.count == 2, ["--render-settings", "--render-newvault"].contains(arg
                                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
     rep.size = view.bounds.size
     view.cacheDisplay(in: view.bounds, to: rep)
-    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: arguments[1]))
-    exit(0)
+    return (try? rep.representation(using: .png, properties: [:])?.write(to: url)) != nil
 }
 
 // `--unregister-login-item [--force]` (also via `vaultbar`): remove the login agent and exit. Removing it stops a copy
