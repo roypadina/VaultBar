@@ -78,6 +78,12 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Guide: launchd started this copy (login, a KeepAlive restart after a crash) or it took over from another copy
+        // (`predecessor` in main.swift: the relaunch after a brew upgrade, the supervised copy after a hand-off): open
+        // nothing, show "New" in the menu.
+        let quietLaunch = isAgentInstance || Instance.isSMAppServiceCopy || predecessor != nil
+        // Ran before: Welcome was shown (since 0.3.0) or vaults were added (older installs). Read before Welcome writes it.
+        let existingInstall = UserDefaults.standard.bool(forKey: "didShowWelcome") || !config.vaults.isEmpty
         // Only the app proper (the CLI and --render-* paths exit before this); the headless test variant stays offline.
         if Bundle.main.bundleIdentifier != nil, !Instance.isHeadless { _ = Updates.controller }
         installMainMenu()
@@ -144,6 +150,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
             UserDefaults.standard.set(Date(), forKey: Self.supportInstallDateKey)
         }
         showWelcomeOnce()
+        if !Instance.isHeadless { GuideLauncher.start(existingInstall: existingInstall, quietLaunch: quietLaunch) } // waits for Welcome
     }
 
     // MARK: Succession (always one copy running)
@@ -228,7 +235,22 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
 
     private var activity: Activity {
         Activity(prompting: prompting, inFlight: inFlight, pendingForce: pendingForce.count, paused: pause.isActive(),
-                 uiOpen: NSApp.modalWindow != nil || statusItem?.menu != nil || !windows.isEmpty || supportPromptShowing)
+                 uiOpen: NSApp.modalWindow != nil || statusItem?.menu != nil || !windows.isEmpty || supportPromptShowing
+                    || GuideWindow.isShowing || guideWaiting)
+    }
+
+    /// The guide planned to open by itself and hasn't yet (it waits 3 s, then for Welcome): a hand-off now would
+    /// leave it to the quiet agent copy, which opens nothing. False once it opened or nothing is due any more.
+    private var guideWaiting: Bool {
+        GuideLauncher.openedThisLaunch && GuideLauncher.openedAt == nil
+            && (GuideLauncher.store.tourDue || GuideLauncher.store.autoShowNews && GuideLauncher.hasPendingNews)
+    }
+
+    /// What the guide waits for (`GuideApp.isBusy`): Welcome, the Ko-fi card, the password prompt, the status menu, an
+    /// alert or a sheet. Not `activity`: that counts the guide itself.
+    var guideBusy: Bool {
+        windows["welcome"] != nil || supportPromptShowing || prompting || statusItem?.menu != nil
+            || NSApp.modalWindow != nil || NSApp.windows.contains { $0.attachedSheet != nil }
     }
 
     /// A tool run off the main thread that, unlike `background`, doesn't count as work in progress.
@@ -290,6 +312,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     /// Opening VaultBar again from Finder or Raycast gets Settings: a hidden or crowded-out icon is no dead end.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !flag { showSettings() }
+        if !Instance.isHeadless { GuideLauncher.userOpenedApp() } // opens what a quiet launch held back
         return false
     }
 
@@ -414,6 +437,18 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         menu.addItem(menuItem("Settings…", #selector(showSettings), key: ","))
         menu.addItem(.separator())
         menu.addItem(menuItem("About VaultBar", #selector(showAbout)))
+        let guide = menuItem("VaultBar Guide", #selector(showGuide))
+        guide.keyEquivalentModifierMask = [] // no modifier, so ⌥ swaps in the alternate below
+        menu.addItem(guide)
+        let allNews = menuItem("Show All What's New Pages", #selector(showAllNews)) // hold ⌥; unreleased pages too, for review
+        allNews.keyEquivalentModifierMask = .option
+        allNews.isAlternate = true
+        menu.addItem(allNews)
+        if GuideLauncher.hasNews {
+            let news = menuItem("What's New in VaultBar", #selector(showNews))
+            if GuideLauncher.hasPendingNews { news.badge = NSMenuItemBadge(string: "New") }
+            menu.addItem(news)
+        }
         let koFi = menuItem("Support on Ko-fi ☕", #selector(openKoFi))
         koFi.keyEquivalentModifierMask = [] // no modifier, so ⌥ swaps in the alternate below
         menu.addItem(koFi)
@@ -430,6 +465,9 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     @objc func checkForUpdates() { Updates.check() }
+    @objc private func showGuide() { GuideWindow.showTour() }
+    @objc private func showNews() { GuideWindow.showNews() }
+    @objc private func showAllNews() { GuideWindow.showAllNews() }
 
     private func menuItem(_ title: String, _ action: Selector, key: String = "", target: AnyObject? = nil) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
@@ -922,7 +960,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     private static let supportUnlocksKey = "supportUnlocks"
     private static let supportPromptKey = "supportPrompt"
     private static let supportAnswers: [SupportPromptState.Answer] = [.support, .snooze, .never] // menu mirror tags
-    private static var appVersion: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0" }
+    static var appVersion: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0" }
 
     private var supportPrompt: SupportPromptState {
         get {
@@ -951,6 +989,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         // Not now: VaultBar's own UI or work in progress, a vault (still or again) unlocked, just after the panic
         // hotkey, nobody at the desk, or a call.
         guard !Instance.isHeadless, activity.isIdle, !config.vaults.contains(where: { mountPoint($0) != nil }),
+              !GuideWindow.isShowing, !GuideLauncher.quietForSupport(now: now),
               now.timeIntervalSince(panicAt) > 60, !screenLocked, idleSeconds() < 5, !SupportPanel.micInUse(),
               !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }),
               let installDate = UserDefaults.standard.object(forKey: Self.supportInstallDateKey) as? Date,

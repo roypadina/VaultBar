@@ -23,6 +23,11 @@ let package = Package(
         .testTarget(
             name: "VaultBarCoreTests",
             dependencies: ["VaultBarCore"]
+        ),
+        // The Guide and What's New (GuideKit) tests: they need the app target's GuideContent.
+        .testTarget(
+            name: "VaultBarAppTests",
+            dependencies: ["VaultBarApp"]
         )
     ]
 )
