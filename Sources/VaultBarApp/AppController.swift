@@ -243,7 +243,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     /// leave it to the quiet agent copy, which opens nothing. False once it opened or nothing is due any more.
     private var guideWaiting: Bool {
         GuideLauncher.openedThisLaunch && GuideLauncher.openedAt == nil
-            && (GuideLauncher.store.tourDue || GuideLauncher.store.autoShowNews && GuideLauncher.hasPendingNews)
+            && (GuideLauncher.store.tourDue || GuideLauncher.hasPendingNews)
     }
 
     /// What the guide waits for (`GuideApp.isBusy`): Welcome, the Ko-fi card, the password prompt, the status menu, an

@@ -80,7 +80,6 @@ struct SettingsView: View {
                 Text("One Unlock, one Lock and one Open script for each vault.").foregroundStyle(.secondary)
             }
             Section("Guide") {
-                GuideSettingsToggle()
                 Button("VaultBar Guide") { GuideWindow.showTour() }
                     .help("A short tour of unlocking, auto-lock, the panic hotkey, vault options and scripting")
             }
