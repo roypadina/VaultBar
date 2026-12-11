@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-12
+
+### Added
+- **Report a Bug…** and **Request a Feature…** in the menu bar menu: write it in the app and it becomes a GitHub issue, no GitHub account needed. You choose whether to include the app and Mac details (versions, launch at login, how many vaults). Vault names and paths are never attached.
+- Now and then, after you lock a vault, a small card asks whether anything is broken or missing. "Don't Ask Again" stops it for good.
+- Anonymous usage data, sent once a day (app and macOS version, which settings are on, counts such as vault unlocks and locks). Turn it off in Settings › Usage Data. Details in the README.
+
+### Changed
+- After you send a bug report, the Ko-fi card waits until the next version or 30 days.
+- Tipped on Ko-fi? Add your Ko-fi name to a feature request and it goes to the front of the queue.
+
 ## [0.6.1] - 2026-12-10
 
 ### Changed

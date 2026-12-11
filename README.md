@@ -44,7 +44,7 @@ brew install --cask roypadina/tap/vaultbar
 
 - **Your password is never stored.** Not in the Keychain, not on disk, not in the clipboard. It goes to macOS's own disk-image tools through a pipe, and a person types it every time.
 - **It locks itself.** Sleep, screen lock or idle: the vault unmounts without you remembering to. A panic hotkey locks everything at once.
-- **One click, native, scriptable.** A menu bar icon, plus a `vaultbar` command line, `vaultbar://` links and Raycast scripts. Built on macOS's own AES-256 APFS images: no kernel extension, no FUSE. It makes no network connections, except an update check that runs only if you allow it when asked.
+- **One click, native, scriptable.** A menu bar icon, plus a `vaultbar` command line, `vaultbar://` links and Raycast scripts. Built on macOS's own AES-256 APFS images: no kernel extension, no FUSE. Its only network use is an update check (only if you allow it when asked), one anonymous usage report a day that you can turn off, and a bug report or feature request when you send one; see [Privacy](#privacy). It never sends vault names, paths or passwords.
 
 ### VaultBar vs Cryptomator and VeraCrypt
 
@@ -275,7 +275,7 @@ never through Raycast. VaultBar only ever deletes scripts it wrote itself (marke
 - Notifications never name a vault (they can show on the lock screen). History is kept in memory only.
 - Lock events are logged (vault name and reason only) under the `com.padina.vaultbar` subsystem:
   `log show --predicate 'subsystem == "com.padina.vaultbar"' --info --last 1h`.
-- Encryption is macOS's own (DiskImages, AES-256). VaultBar is a front end; it makes no network connections except the update check, which runs only if you allow it when asked (it downloads the release feed from GitHub and sends nothing about you).
+- Encryption is macOS's own (DiskImages, AES-256). VaultBar is a front end. Network use: the update check (only if you allow it when asked; it downloads the release feed from GitHub and sends nothing about you), one anonymous usage report a day, and a bug report or feature request when you send one. See [Privacy](#privacy); none of it ever holds a vault name, path or password.
 
 ## Where plaintext can leak
 
@@ -327,11 +327,28 @@ If the config exists but can't be read, or the list of mounted images can't be r
 
 ## Feature requests and contributions
 
-Have an idea for VaultBar? [Request a feature](https://github.com/roypadina/VaultBar/issues/new?template=feature_request.yml) and say what you're trying to do; that matters more than the exact feature. Found a bug? [Report it](https://github.com/roypadina/VaultBar/issues/new?template=bug_report.yml).
+The quickest way is from the app: **Report a Bug…** or **Request a Feature…** in the VaultBar menu. No GitHub account needed; your report becomes a public GitHub issue, so leave out anything private.
+
+Or on GitHub: have an idea for VaultBar? [Request a feature](https://github.com/roypadina/VaultBar/issues/new?template=feature_request.yml) and say what you're trying to do; that matters more than the exact feature. Found a bug? [Report it](https://github.com/roypadina/VaultBar/issues/new?template=bug_report.yml).
 
 Code is welcome too: small, focused pull requests, and an issue first for anything bigger. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Tipped on [Ko-fi](https://ko-fi.com/roypadina)? Add your Ko-fi name to the request and it goes to the front of my queue. It's a thank-you, not a purchase: no promise on what ships or when.
+
+## Privacy
+
+**Usage data (on by default).** Once a day VaultBar sends one anonymous report, so I can see which versions and settings are used and what to fix next. The report never holds a vault name, path, mount folder, password or anything that identifies you. It holds:
+
+- a random ID made on your Mac (not tied to you, your Mac or your Apple ID), the day, the app version and build, the macOS major version (for example 27), Apple Silicon or Intel, and your language;
+- how long ago VaultBar was installed, in ranges (0, 1, 2–7, 8–30, 31–90, 91+ days);
+- which settings are on: booleans, choices and count ranges (0, 1–2, 3–5, 6–10, 11+), such as how many vaults you have, which auto-lock triggers are on, whether the idle time is the default, whether the panic hotkey is on and whether Raycast scripts are written ([the full list](Sources/VaultBarApp/AppController.swift), `usageSettings()`);
+- counts since the last report: vaults unlocked, locks by you, auto-locks (sleep, screen lock, idle), panic-hotkey locks, and which button you chose on the feedback and Ko-fi cards.
+
+The complete list of fields is one function: `UsageData.report` in [UsageData.swift](Sources/VaultBarApp/UsageData.swift). The report goes through a small relay I run on Cloudflare, which stores it and forwards it to [TelemetryDeck](https://telemetrydeck.com) (EU-hosted, built for privacy). Neither stores your IP address. The first report waits at least 24 hours after you install or update to a version that has the switch.
+
+**Turn it off:** Settings → Usage Data, or `defaults write com.padina.vaultbar usageDataEnabled -bool false`. Off deletes the random ID and any counts not yet sent, and nothing more is sent.
+
+**Bug reports and feature requests** you send from the app go through the same relay and become public GitHub issues. They hold what you type, the app and Mac details shown under the checkbox (app and macOS version, Apple Silicon or Intel, launch at login on/off, whether the login agent is loaded, how many vaults you have; ticked by default, untick to leave them out) and how long the form was open (a bot check, not kept). They never hold vault names, paths or the History window. Source builds (without the release relay) open GitHub in your browser instead and send nothing.
 
 ## More Mac apps by Roy
 

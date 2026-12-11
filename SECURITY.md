@@ -13,7 +13,7 @@ and the report disclosed, with credit unless you prefer otherwise.
 
 ## Scope
 
-VaultBar runs on-device and makes no network connections, except the update check (Sparkle, release feed from GitHub), which runs only if the user allows it. The encryption itself is macOS's
+VaultBar runs on-device. Its only network connections are the update check (Sparkle, release feed from GitHub), which runs only if the user allows it, and, in release builds, the feedback/usage relay (one anonymous usage report a day the user can turn off, and a bug report or feature request when the user sends one; see README, Privacy). No vault name, path or password is ever sent. The encryption itself is macOS's
 (DiskImages, AES-256). Relevant areas:
 
 - how the password travels: the popup and New Vault form, `Secret`, and the stdin pipe to `hdiutil` / `diskutil`

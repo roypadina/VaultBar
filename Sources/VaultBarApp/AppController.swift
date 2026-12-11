@@ -44,6 +44,10 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     private var registering = false
     /// The Ko-fi support card is on screen: mirrored in the menu (the card never takes keyboard focus).
     private var supportPromptShowing = false
+    /// The feedback card ("tell me what's missing") is on screen: mirrored in the menu too.
+    private var feedbackCardShowing = false
+    /// The Report a Bug / Request a Feature window, while open: holds the hand-off so a typed report isn't lost.
+    private weak var feedbackWindow: NSWindow?
     /// The pending try ~10 s after the last lock by the user.
     private var supportPromptTask: Task<Void, Never>?
     /// The panic hotkey's last use: no support card right after it.
@@ -87,6 +91,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         // Only the app proper (the CLI and --render-* paths exit before this); the headless test variant stays offline.
         if Bundle.main.bundleIdentifier != nil, !Instance.isHeadless { _ = Updates.controller }
         installMainMenu()
+        setUpFeedback()
         if !Instance.isHeadless {
             let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
             item.button?.target = self
@@ -236,7 +241,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     private var activity: Activity {
         Activity(prompting: prompting, inFlight: inFlight, pendingForce: pendingForce.count, paused: pause.isActive(),
                  uiOpen: NSApp.modalWindow != nil || statusItem?.menu != nil || !windows.isEmpty || supportPromptShowing
-                    || GuideWindow.isShowing || guideWaiting)
+                    || feedbackCardShowing || feedbackWindow != nil || GuideWindow.isShowing || guideWaiting)
     }
 
     /// The guide planned to open by itself and hasn't yet (it waits 3 s, then for Welcome): a hand-off now would
@@ -249,7 +254,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     /// What the guide waits for (`GuideApp.isBusy`): Welcome, the Ko-fi card, the password prompt, the status menu, an
     /// alert or a sheet. Not `activity`: that counts the guide itself.
     var guideBusy: Bool {
-        windows["welcome"] != nil || supportPromptShowing || prompting || statusItem?.menu != nil
+        windows["welcome"] != nil || supportPromptShowing || feedbackCardShowing || feedbackWindow != nil || prompting || statusItem?.menu != nil
             || NSApp.modalWindow != nil || NSApp.windows.contains { $0.attachedSheet != nil }
     }
 
@@ -391,6 +396,15 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
             }
             menu.addItem(.separator())
         }
+        if feedbackCardShowing { // the feedback card is mouse-only; same four answers here
+            menu.addItem(.sectionHeader(title: "Feedback for VaultBar"))
+            for (tag, title) in ["Report a Bug…", "Request a Feature…", "Not Now", "Don't Ask Again"].enumerated() {
+                let item = menuItem(title, #selector(answerFeedbackMenu(_:)))
+                item.tag = tag // index into feedbackAnswers
+                menu.addItem(item)
+            }
+            menu.addItem(.separator())
+        }
         for vault in config.vaults {
             let mount = mounted.mount(of: vault)
             let state = mount.map { $0.readOnly ? "Unlocked (read-only)" : "Unlocked" } ?? "Locked"
@@ -435,6 +449,15 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         menu.addItem(menuItem("New Vault…", #selector(newVault)))
         menu.addItem(menuItem("Add Existing Vault…", #selector(addExisting)))
         menu.addItem(menuItem("Settings…", #selector(showSettings), key: ","))
+        menu.addItem(.separator())
+        let bug = menuItem(FeedbackKind.bug.menuTitle, #selector(reportBug))
+        bug.keyEquivalentModifierMask = [] // no modifier, so ⌥ swaps in the alternate below
+        menu.addItem(bug)
+        let feedbackPreview = menuItem("Show Feedback Prompt Now", #selector(previewFeedbackCard)) // hold ⌥; never recorded
+        feedbackPreview.keyEquivalentModifierMask = .option
+        feedbackPreview.isAlternate = true
+        menu.addItem(feedbackPreview)
+        menu.addItem(menuItem(FeedbackKind.feature.menuTitle, #selector(requestFeature)))
         menu.addItem(.separator())
         menu.addItem(menuItem("About VaultBar", #selector(showAbout)))
         let guide = menuItem("VaultBar Guide", #selector(showGuide))
@@ -589,6 +612,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
             if result.ok {
                 log.notice("unlocked \(vault.name, privacy: .public)\(readOnly ? " read-only" : "", privacy: .public)")
                 record("Unlocked \(vault.name)\(readOnly ? " (read-only)" : "")")
+                UsageData.count("unlocks")
                 UserDefaults.standard.set(UserDefaults.standard.integer(forKey: Self.supportUnlocksKey) + 1,
                                           forKey: Self.supportUnlocksKey)
                 requestNotificationPermission()
@@ -611,6 +635,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         if let folder = vault.expandedMountPoint { MountFolder.remove(folder) }
         log.notice("\(forced ? "force-locked" : "locked", privacy: .public) \(vault.name, privacy: .public): \(reason, privacy: .public)")
         record("\(forced ? "Force-locked" : "Locked") \(vault.name) (\(reason))")
+        UsageData.count(Self.lockCounter(reason))
         UserDefaults.standard.set(UserDefaults.standard.integer(forKey: Self.supportAllLocksKey) + 1,
                                   forKey: Self.supportAllLocksKey)
         if notify { self.notify("A vault was locked (\(reason)).") }
@@ -713,6 +738,8 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         checkIdle()
         relaunchIfUpdated()
         handOffIfIdle()
+        UsageData.sendIfDue(installDate: UserDefaults.standard.object(forKey: Self.supportInstallDateKey) as? Date,
+                            settings: usageSettings())
     }
 
     private func checkIdle() {
@@ -988,19 +1015,120 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         refresh()
         // Not now: VaultBar's own UI or work in progress, a vault (still or again) unlocked, just after the panic
         // hotkey, nobody at the desk, a call, or not settled (typing, a mouse button held, a menu open).
-        guard !Instance.isHeadless, activity.isIdle, !config.vaults.contains(where: { mountPoint($0) != nil }),
+        guard !Instance.isHeadless, !supportPromptShowing, !feedbackCardShowing, activity.isIdle,
+              !config.vaults.contains(where: { mountPoint($0) != nil }),
               !GuideWindow.isShowing, !GuideLauncher.quietForSupport(now: now),
               now.timeIntervalSince(panicAt) > 60, !screenLocked, idleSeconds() < 5, !SupportPanel.micInUse(),
               idleSeconds(.keyDown) > 2, NSEvent.pressedMouseButtons == 0,
               RunLoop.main.currentMode != .eventTracking, !SupportPanel.menuOpen(),
               !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }),
-              let installDate = UserDefaults.standard.object(forKey: Self.supportInstallDateKey) as? Date,
-              supportPrompt.mayAsk(now: now, installDate: installDate,
-                                   vaultLocks: UserDefaults.standard.integer(forKey: Self.supportLocksKey),
-                                   appVersion: Self.appVersion)
+              let installDate = UserDefaults.standard.object(forKey: Self.supportInstallDateKey) as? Date
+        else { return }
+        // Feedback card first (it asks for words, not money); the two cards stay ≥ 14 days apart.
+        let locks = UserDefaults.standard.integer(forKey: Self.supportLocksKey)
+        if feedbackPrompt.mayAsk(now: now, installDate: installDate, uses: locks, otherCardShownAt: supportPrompt.shownAt.max()) {
+            feedbackPrompt.recordShown(now)
+            return presentFeedbackCard()
+        }
+        if let feedbackShown = feedbackPrompt.shownAt.max(), now < feedbackShown.addingTimeInterval(14 * 86400) { return }
+        if feedbackPrompt.holdsSupportAsk(now: now, appVersion: Self.appVersion) { return }
+        guard supportPrompt.mayAsk(now: now, installDate: installDate, vaultLocks: locks, appVersion: Self.appVersion)
         else { return }
         supportPrompt.recordShown(now)
         presentSupportPrompt()
+    }
+
+    // MARK: Feedback card + usage data
+
+    private static let feedbackPromptKey = "feedbackPrompt"
+    private static let feedbackAnswers: [FeedbackPromptState.Answer] = [.report(.bug), .report(.feature), .notNow, .never] // menu mirror tags
+
+    private var feedbackPrompt: FeedbackPromptState {
+        get {
+            UserDefaults.standard.data(forKey: Self.feedbackPromptKey)
+                .flatMap { try? JSONDecoder().decode(FeedbackPromptState.self, from: $0) } ?? FeedbackPromptState()
+        }
+        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: Self.feedbackPromptKey) }
+    }
+
+    /// Wires the kit: the report form (what it attaches), the relay, the daily usage report. Called once at launch.
+    private func setUpFeedback() {
+        FeedbackWindow.app = FeedbackApp(
+            name: "VaultBar", slug: "vaultbar", repo: "roypadina/VaultBar",
+            diagnostics: { [weak self] in
+                guard let self else { return [] }
+                return ["Launch at login: \(config.launchAtLogin ? "on" : "off")",
+                        "Login agent: \(loginAgentLoaded ? "loaded" : "not loaded")",
+                        "Vaults: \(config.vaults.count)"]
+            },
+            present: { [weak self] window in
+                guard let self else { return }
+                feedbackWindow = window
+                supportPromptTask?.cancel()
+                if supportPromptShowing { SupportPanel.respond(.snooze); SupportPanel.close() } // not the feedback card: it may be what opened this
+                AccessoryWindows.shared.show(window)
+            },
+            supporterNote: "Tipped on Ko-fi? Add your Ko-fi name and your request goes to the front of my queue.",
+            onBugSent: { [weak self] in self?.feedbackPrompt.recordBugSent(now: Date(), appVersion: Self.appVersion) })
+        UsageData.slug = "vaultbar"
+        UsageData.endpoint = { FeedbackWindow.app.endpoint }
+        if Instance.isHeadless { UsageData.blocked = true }
+    }
+
+    @objc private func reportBug() { FeedbackWindow.show(.bug) }
+    @objc private func requestFeature() { FeedbackWindow.show(.feature) }
+    @objc private func previewFeedbackCard() { presentFeedbackCard(record: false) } // hold ⌥; never recorded
+
+    /// `record: false` = the ⌥ menu preview: the real card, but the ask bookkeeping stays untouched.
+    private func presentFeedbackCard(record: Bool = true) {
+        guard !feedbackCardShowing, !supportPromptShowing else { return }
+        feedbackCardShowing = true
+        FeedbackCardPanel.show(appName: "VaultBar", accent: Theme.feedback, onAccent: Theme.onSignal,
+                               hasRelay: !FeedbackWindow.app.endpoint.isEmpty,
+                               giveUp: { [weak self] in (self?.idleSeconds() ?? 0) > 120 || SupportPanel.micInUse() },
+                               onAnswer: { [weak self] answer in self?.answerFeedbackCard(answer, record: record) },
+                               onClosed: { [weak self] in self?.feedbackCardShowing = false })
+    }
+
+    private func answerFeedbackCard(_ answer: FeedbackPromptState.Answer, record: Bool) {
+        if case .report(let kind) = answer { FeedbackWindow.show(kind) }
+        guard record else { return }
+        let name = switch answer { case .report: "feedbackCard_report"; case .notNow: "feedbackCard_notNow"; case .never: "feedbackCard_never" }
+        UsageData.count(name)
+        feedbackPrompt.record(answer, now: Date())
+    }
+
+    @objc private func answerFeedbackMenu(_ sender: NSMenuItem) {
+        FeedbackCardPanel.answer(Self.feedbackAnswers[sender.tag])
+    }
+
+    /// Which usage counter a lock feeds: auto-lock (sleep, screen lock, idle), the panic hotkey, or the user's own.
+    static func lockCounter(_ reason: String) -> String {
+        switch reason {
+        case "panic hotkey": "panicLocks"
+        case "sleep", "screen lock": "autoLocks"
+        default: reason.hasPrefix("idle") ? "autoLocks" : "locks"
+        }
+    }
+
+    /// Settings snapshot for the daily usage report: booleans, enums and buckets only. Never vault names, paths,
+    /// mount folders or the Raycast scripts folder.
+    func usageSettings() -> [String: String] {
+        let c = config
+        return [
+            "vaults": UsageData.bucket(c.vaults.count),
+            "autoLockSleep": String(c.autoLock.onSleep),
+            "autoLockScreen": String(c.autoLock.onScreenLock),
+            "autoLockIdle": c.autoLock.idleMinutes == 0 ? "off" : c.autoLock.idleMinutes == 15 ? "default" : "custom",
+            "panicHotkey": c.panicHotkey == "off" ? "off" : "on",
+            "panicForces": String(c.panicForces),
+            "launchAtLogin": String(c.launchAtLogin),
+            "openAfterUnlock": String(c.openAfterUnlock),
+            "raycastScripts": String(c.raycastScriptsDir != nil),
+            "readOnlyVaults": UsageData.bucket(c.vaults.filter(\.isReadOnly).count),
+            "hiddenVaults": UsageData.bucket(c.vaults.filter(\.isHidden).count),
+            "privateMountFolders": UsageData.bucket(c.vaults.filter { $0.mountPoint != nil }.count),
+        ]
     }
 
     /// The ⌥ menu preview: shows the real card but never touches the ask bookkeeping.
@@ -1021,6 +1149,8 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     private func answerSupportPrompt(_ answer: SupportPromptState.Answer, record: Bool) {
         if answer == .support { openKoFi() }
         guard record else { return }
+        let name = switch answer { case .support: "supportCard_tip"; case .snooze: "supportCard_snooze"; case .never: "supportCard_never" }
+        UsageData.count(name)
         supportPrompt.record(answer, now: Date(), appVersion: Self.appVersion)
     }
 
@@ -1037,6 +1167,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
             SupportPanel.respond(.snooze)
             SupportPanel.close()
         }
+        if feedbackCardShowing { FeedbackCardPanel.answer(.notNow) }
     }
 
     @objc private func showHistory() {
