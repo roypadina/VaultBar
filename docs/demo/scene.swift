@@ -118,6 +118,9 @@ private let menuRows: [MenuMock.Row] = [
     .item("Add Existing Vault…"),                                                           // :391
     .item("Settings…", key: "⌘,"),                                                          // :392
     .separator,
+    .item("Report a Bug…"),                                                                 // AppController feedback items
+    .item("Request a Feature…"),
+    .separator,
     .item("About VaultBar"),                                                                // :394
     .item("VaultBar Guide"),                                                                // AppController guide item
     .item("What's New in VaultBar"),                                                        // shown once a released news page exists
