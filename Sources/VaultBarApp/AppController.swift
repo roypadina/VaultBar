@@ -521,7 +521,11 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     /// Global hotkey: lock every vault now; busy ones are forced unless "Panic hotkey forces" is off.
     func panicLock() {
         panicAt = Date()
-        guard config.panicForces else { return lockAll() }
+        guard config.panicForces else {
+            refresh()
+            for vault in config.vaults { lock(vault, reason: "panic hotkey", onBusy: .ask) }
+            return
+        }
         refresh()
         for vault in config.vaults {
             guard let mountPoint = mountPoint(vault) else { continue }

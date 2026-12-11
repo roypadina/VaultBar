@@ -87,7 +87,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Usage Data")
                 } footer: {
-                    Text("Once a day: app version, macOS version, which settings are on and counts such as vault unlocks and locks, with a random ID that isn't tied to you or your Mac. Never vault names, paths or passwords. Turning this off deletes the ID.").foregroundStyle(.secondary)
+                    Text("Once a day: app version, macOS version, Apple Silicon or Intel, language, how long VaultBar has been installed, which settings are on and counts such as vault unlocks and locks, with a random ID that isn't tied to you or your Mac. Never vault names, paths or passwords. Turning this off deletes the ID.").foregroundStyle(.secondary)
                 }
             }
             Section("Guide") {
