@@ -4,7 +4,8 @@ import VaultBarCore
 
 struct SettingsView: View {
     @ObservedObject var controller: AppController
-    var height: CGFloat = 680
+    var height: CGFloat = UsageData.endpoint().isEmpty ? 680 : 800  // +Usage Data section
+    @State private var usageData = UsageData.enabled
     private let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
 
     var body: some View {
@@ -79,6 +80,16 @@ struct SettingsView: View {
             } footer: {
                 Text("One Unlock, one Lock and one Open script for each vault.").foregroundStyle(.secondary)
             }
+            if !UsageData.endpoint().isEmpty {  // builds without a relay send nothing, so no switch either
+                Section {
+                    Toggle("Share anonymous usage data", isOn: $usageData)
+                        .onChange(of: usageData) { _, on in UsageData.enabled = on }
+                } header: {
+                    Text("Usage Data")
+                } footer: {
+                    Text("Once a day: app version, macOS version, Apple Silicon or Intel, language, how long VaultBar has been installed, which settings are on and counts such as vault unlocks and locks, with a random ID that isn't tied to you or your Mac. Never vault names, paths or passwords. Turning this off deletes the ID.").foregroundStyle(.secondary)
+                }
+            }
             Section("Guide") {
                 Button("VaultBar Guide") { GuideWindow.showTour() }
                     .help("A short tour of unlocking, auto-lock, the panic hotkey, vault options and scripting")
@@ -94,6 +105,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .onAppear { usageData = UsageData.enabled }
         .frame(width: 520, height: height) // the grouped form scrolls instead of growing with every vault
     }
 }

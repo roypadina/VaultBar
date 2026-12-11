@@ -4,8 +4,8 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_NAME="${APP_NAME:-VaultBar}"
 BUNDLE_ID="${BUNDLE_ID:-com.padina.vaultbar}"
-VERSION="0.6.1"
-BUILD_NUMBER="${BUILD_NUMBER:-18}"
+VERSION="0.7.0"
+BUILD_NUMBER="${BUILD_NUMBER:-19}"
 BUILD_CONFIG="release"
 DIST_DIR="${DIST_DIR:-$ROOT_DIR/dist}"
 # TEST_CONFIG_DIR (Scripts/e2e_launchd.sh only): a headless variant with its config there and no URL scheme, so it
@@ -116,6 +116,13 @@ PLIST
 chmod +x "$MACOS_DIR/$APP_NAME"
 # Drop the debug map (object-file paths from the build machine).
 strip -S -x "$MACOS_DIR/$APP_NAME"
+
+# Relay for Report a Bug + usage data: release builds only, never committed, so forks and source builds post nowhere.
+if [[ -n "${FEEDBACK_ENDPOINT:-}" ]]; then
+    case "$FEEDBACK_ENDPOINT" in https://*) ;; *) echo "FEEDBACK_ENDPOINT must start with https://" >&2; exit 1;; esac
+    /usr/libexec/PlistBuddy -c "Add :FeedbackEndpoint string '$FEEDBACK_ENDPOINT'" "$CONTENTS_DIR/Info.plist"
+fi
+echo "FeedbackEndpoint: ${FEEDBACK_ENDPOINT:-none (reports open GitHub in the browser, no usage data)}"
 
 if [[ -z "$SIGNING_IDENTITY" ]]; then
     SIGNING_IDENTITY="$(
