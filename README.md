@@ -341,6 +341,7 @@ Tipped on [Ko-fi](https://ko-fi.com/roypadina)? Add your Ko-fi name to the reque
 
 - a random ID made on your Mac (not tied to you, your Mac or your Apple ID), the day, the app version and build, the macOS major version (for example 27), Apple Silicon or Intel, and your language;
 - how long ago VaultBar was installed, in ranges (0, 1, 2–7, 8–30, 31–90, 91+ days);
+- which of my other apps are installed on this Mac: only their names, checked against a fixed list of my apps (for example MeetAlert or PullPing);
 - which settings are on: booleans, choices and count ranges (0, 1–2, 3–5, 6–10, 11+), such as how many vaults you have, which auto-lock triggers are on, whether the idle time is the default, whether the panic hotkey is on and whether Raycast scripts are written ([the full list](Sources/VaultBarApp/AppController.swift), `usageSettings()`);
 - counts since the last report: vaults unlocked, locks by you, auto-locks (sleep, screen lock, idle), panic-hotkey locks, and which button you chose on the feedback and Ko-fi cards.
 
