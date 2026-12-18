@@ -94,7 +94,7 @@ final class UsageDataTests: XCTestCase {
                                           "installAge", "settings", "counts", "otherApps"])
         XCTAssertEqual(Set(settings.keys), ["vaults", "autoLockSleep", "autoLockScreen", "autoLockIdle", "panicHotkey", "panicForces",
                                             "launchAtLogin", "openAfterUnlock", "raycastScripts", "readOnlyVaults", "hiddenVaults",
-                                            "privateMountFolders"])
+                                            "privateMountFolders", "panicPreset", "defaultVault"])
         XCTAssertEqual(settings["vaults"], "1-2")
         XCTAssertEqual(settings["autoLockIdle"], "default")
         XCTAssertEqual(settings["raycastScripts"], "true")

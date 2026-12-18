@@ -1077,6 +1077,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         UsageData.slug = "vaultbar"
         UsageData.endpoint = { FeedbackWindow.app.endpoint }
         if Instance.isHeadless { UsageData.blocked = true }
+        UsageData.start()
     }
 
     @objc private func reportBug() { FeedbackWindow.show(.bug) }
@@ -1132,6 +1133,9 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
             "readOnlyVaults": UsageData.bucket(c.vaults.filter(\.isReadOnly).count),
             "hiddenVaults": UsageData.bucket(c.vaults.filter(\.isHidden).count),
             "privateMountFolders": UsageData.bucket(c.vaults.filter { $0.mountPoint != nil }.count),
+            // Which preset by position, never the keys.
+            "panicPreset": PanicHotkey.presets.firstIndex { $0.id == c.panicHotkey }.map { "preset\($0 + 1)" } ?? "off",
+            "defaultVault": String(c.defaultVault != nil),
         ]
     }
 
@@ -1252,6 +1256,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         window.isReleasedWhenClosed = false
         window.center()
         windows[id] = window
+        if id == "settings" { UsageData.count("settingsOpened") }  // a new window, not a re-focus
         // Release the window on close, so a closed one doesn't keep its view alive.
         Task { [weak self] in
             for await _ in NotificationCenter.default.notifications(named: NSWindow.willCloseNotification, object: window) { break }
