@@ -227,6 +227,9 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
             if let ack, Succession.mayExit(ack: ack, myPID: getpid(), successorAlive: Instance.isAlive(ack.successor),
                                            activity: activity) {
                 log.notice("\(what, privacy: .public): pid \(ack.successor) is taking over, exiting")
+                // exit() posts no willTerminate, so clear UsageData's running flag here: a hand-off is not a crash.
+                UserDefaults.standard.removeObject(forKey: "usageDataRunning")
+                UserDefaults.standard.synchronize()
                 exit(0)
             }
             try? await Task.sleep(for: .milliseconds(200))
