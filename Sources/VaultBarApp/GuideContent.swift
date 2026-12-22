@@ -20,7 +20,7 @@ enum GuideApp {
     }
 
     /// A release with Added/Changed entries that deliberately gets no What's New page: set to that version.
-    static let reviewedFor = "0.7.0"
+    static let reviewedFor = "0.7.1"
 
     static let tour: [GuidePage] = [
         GuidePage(tour: "menu-bar", introduced: "0.6.0",
@@ -59,7 +59,11 @@ enum GuideApp {
         GuidePage(news: "guide", introduced: "0.6.0",
                   title: "New: the VaultBar Guide",
                   text: "A short guide walks through unlocking, auto-lock, the panic hotkey, vault options and scripting. Open it any time from VaultBar Guide in the menu bar menu, in About or in Settings.",
-                  picture: "The first page of the VaultBar Guide.", art: .menuBar, guide: "menu-bar")
+                  picture: "The first page of the VaultBar Guide.", art: .menuBar, guide: "menu-bar"),
+        GuidePage(news: "fixes", introduced: "0.7.1",
+                  title: "Fixes in this update",
+                  text: "If VaultBar quits or your Mac shuts down while the Ko-fi card is open, the card now waits two weeks before it can come back.",
+                  picture: "The menu bar notebook icon with its menu open: the Work vault, Lock All, Settings… and VaultBar Guide.", art: .menuBar)
     ]
 }
 

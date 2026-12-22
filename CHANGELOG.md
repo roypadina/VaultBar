@@ -7,11 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-- Usage data (when on) also says how the app was installed (Homebrew or download), Sparkle's update settings, launches and whether the last run quit normally, how often Settings, the Guide and What's New are opened, which panic-hotkey preset (by number) and whether a default vault is set. README › Privacy lists every field.
+## [0.7.1] - 2026-12-22
 
 ### Changed
+- The anonymous usage data (when on) also says how the app was installed (Homebrew or download), Sparkle's update settings, launches and whether the last run quit normally, how often you open Settings, the Guide and What's New, which panic-hotkey preset is set (by number) and whether a default vault is set. README › Privacy lists every field.
 - The daily usage report also says which of my other apps are installed on the same Mac (app names from a fixed list, nothing else), so I can see which apps are used together.
+
+### Fixed
+- If VaultBar quits or your Mac shuts down while the Ko-fi card is open, the card waits two weeks before it can come back. It could return after the next vault lock.
 
 ## [0.7.0] - 2026-12-12
 
