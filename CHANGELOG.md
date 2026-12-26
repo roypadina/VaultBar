@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - A click on the icon opens the panel instead of unlocking or locking the default vault at once; Return does that, or choose the old click in Settings. Right-click, Control-click or the panel's ⋯ opens the menu, with every command as before. ⌥-click still locks all.
 - A new look, shared with the author's other menu-bar apps: soft colours in light and dark, rounded type, clear buttons. The unlock window, New Vault, Change Password, History, Welcome and About match. How passwords are asked for and handled did not change.
+- Settings has the same new look, with the same settings, words and defaults, and the window can be made taller. All windows now use the current macOS controls.
 
 ## [0.7.1] - 2026-12-22
 

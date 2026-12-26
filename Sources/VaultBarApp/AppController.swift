@@ -1282,7 +1282,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     @objc func showSettings() {
-        showWindow("settings", "VaultBar Settings", SettingsView(controller: self))
+        showWindow("settings") { SettingsRoot.window(controller: self) }
     }
 
     @objc func newVault() {
@@ -1290,16 +1290,23 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     private func showWindow(_ id: String, _ title: String, _ view: some View) {
+        showWindow(id) {
+            let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+            window.title = title
+            window.styleMask = [.titled, .closable] // fit to content
+            window.isReleasedWhenClosed = false
+            window.center()
+            return window
+        }
+    }
+
+    private func showWindow(_ id: String, make: () -> NSWindow) {
         supportPromptMakeWay()
         if let window = windows[id] { // membership, not isVisible: ⌘H hides open windows
             AccessoryWindows.shared.show(window)
             return
         }
-        let window = NSWindow(contentViewController: NSHostingController(rootView: view))
-        window.title = title
-        window.styleMask = [.titled, .closable] // fit to content
-        window.isReleasedWhenClosed = false
-        window.center()
+        let window = make()
         windows[id] = window
         if id == "settings" { UsageData.count("settingsOpened") }  // a new window, not a re-focus
         // Release the window on close, so a closed one doesn't keep its view alive.

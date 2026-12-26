@@ -23,7 +23,7 @@ if arguments.count == 2, ["--render-settings", "--render-newvault", "--render-pa
     case "--render-panel", "--render-panel-dark":
         let open = AppController(preview: demo, mounted: [HDIUtil.resolve(demo.vaults[1].imagePath): Mount(path: "/Volumes/Work", readOnly: true)])
         content = AnyView(VaultPanelView(controller: open) { _, _ in })
-    default: content = AnyView(SettingsView(controller: controller, height: 1187)) // the whole form, unscrolled
+    default: content = AnyView(SettingsRoot(controller: controller).frame(width: 520, height: 1052)) // the whole page, unscrolled
     }
     renderPNG(content, dark: arguments[0] == "--render-panel-dark", to: URL(fileURLWithPath: arguments[1]))
     exit(0)
@@ -53,12 +53,24 @@ if arguments.first == "--render-guide", arguments.count <= 2 {
     exit(ok ? 0 : 1)
 }
 
+/// Never shown; says it is in front, so the system's switches draw tinted.
+final class RenderWindow: NSWindow {
+    override var isKeyWindow: Bool { true }
+    override var isMainWindow: Bool { true }
+    @objc func _hasActiveAppearance() -> Bool { true }
+    @objc func _hasActiveAppearanceIgnoringKeyFocus() -> Bool { true }
+    @objc func _hasKeyAppearance() -> Bool { true }
+    @objc func _hasMainAppearance() -> Bool { true }
+    @objc func hasKeyAppearance() -> Bool { true }
+    @objc func hasMainAppearance() -> Bool { true }
+}
+
 /// Draws `content` offscreen at 2x into a PNG. False if it couldn't be written.
 @MainActor @discardableResult
 func renderPNG(_ content: AnyView, dark: Bool = false, to url: URL) -> Bool {
     let view = NSHostingView(rootView: content.environment(\.controlActiveState, .key))
     view.frame.size = view.fittingSize
-    let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
+    let window = RenderWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
     window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     window.contentView = view
     view.layoutSubtreeIfNeeded()

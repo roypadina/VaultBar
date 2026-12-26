@@ -36,6 +36,7 @@ final class PasswordPanel: NSPanel {
         backgroundColor = NSColor(Theme.look.window)
         mode.target = self
         mode.action = #selector(modeChanged)
+        mode.selectedSegmentBezelColor = NSColor(Theme.look.accent) // not the system blue: blue means read-only here
         mode.setAccessibilityLabel("Mount mode")
         mode.toolTip = "⌘R switches"
         let stack = NSStackView(views: [header, mode, field, hint, buttons])

@@ -3,141 +3,139 @@ import PadinaDesignSystem
 import SwiftUI
 import VaultBarCore
 
+/// The Settings window: one page, so no sidebar; its name is the window's title.
+struct SettingsRoot: View {
+    static let title = "VaultBar Settings"
+    let controller: AppController
+
+    var body: some View {
+        PDSettings([PDSettingsPage(Self.title, symbol: "gearshape") { SettingsView(controller: controller) }],
+                   selection: .constant(Self.title))
+            .fontDesign(.rounded).environment(\.pdTheme, Theme.look)
+    }
+
+    /// Resizable in height only; its place and height are kept.
+    @MainActor static func window(controller: AppController) -> NSWindow {
+        let window = PDSettingsWindow.make(SettingsRoot(controller: controller), width: 520,
+                                           height: UsageData.endpoint().isEmpty ? 708 : 828,  // +Usage Data section
+                                           autosave: "SettingsWindow")
+        window.title = title
+        return window
+    }
+}
+
 struct SettingsView: View {
     @ObservedObject var controller: AppController
-    var height: CGFloat = UsageData.endpoint().isEmpty ? 680 : 800  // +Usage Data section
     @State private var usageData = UsageData.enabled
     private let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
 
     var body: some View {
-        Form {
-            Section("Vaults") {
+        // Captions fold after two lines: anything longer about security or privacy is plain text in a PDBlock.
+        PDPane {
+            PDGroup("Vaults") {
                 if controller.config.vaults.isEmpty {
-                    Text("No vaults yet. Add an existing encrypted disk image, or create a new one.").foregroundStyle(.secondary)
+                    PDNothing("No vaults yet. Add an existing encrypted disk image, or create a new one.")
                 }
                 ForEach(controller.config.vaults, id: \.name) { vault in
-                    VaultRow(controller: controller, vault: vault)
+                    PDBlock { VaultRow(controller: controller, vault: vault) }
                 }
-                HStack {
-                    Button("Add Existing…") { controller.addExisting() }
-                    Button("New Vault…") { controller.newVault() }
+                PDBlock {
+                    HStack {
+                        Button("Add Existing…") { controller.addExisting() }
+                            .pdButton(small: true, tip: "Add an encrypted disk image you already have")
+                        Button("New Vault…") { controller.newVault() }
+                            .pdButton(small: true, tip: "Make a new encrypted disk image")
+                    }
                 }
             }
-            Section {
-                Toggle("Lock on sleep (forced)", isOn: controller.binding(\.autoLock.onSleep))
-                Toggle("Lock when the screen locks", isOn: controller.binding(\.autoLock.onScreenLock))
-                LabeledContent("Lock after idle") {
+            PDGroup("Auto-lock (all vaults)", caption: "0 turns idle locking off.") {
+                PDToggle("Lock on sleep (forced)", isOn: controller.binding(\.autoLock.onSleep))
+                PDToggle("Lock when the screen locks", isOn: controller.binding(\.autoLock.onScreenLock))
+                PDLine("Lock after idle") {
                     HStack {
                         TextField("", value: controller.binding(\.autoLock.idleMinutes), format: .number)
-                            .frame(width: 50)
+                            .labelsHidden().multilineTextAlignment(.trailing).pdField(width: 50)
                             .accessibilityLabel("Idle minutes before locking, 0 for off")
                         Stepper("", value: controller.binding(\.autoLock.idleMinutes), in: 0...600).labelsHidden()
                             .accessibilityLabel("Idle minutes")
                         Text("minutes")
                     }
                 }
-            } header: {
-                Text("Auto-lock (all vaults)")
-            } footer: {
-                Text("0 turns idle locking off.").foregroundStyle(.secondary)
             }
-            Section {
-                Picker("Hotkey that locks every vault", selection: controller.binding(\.panicHotkey)) {
+            PDGroup("Panic lock", caption: "Forcing a busy vault can lose unsaved changes in open apps. ⌥-click the menu bar icon to lock all without forcing.") {
+                PDPicker("Hotkey that locks every vault", selection: controller.binding(\.panicHotkey)) {
                     ForEach(PanicHotkey.presets, id: \.id) { Text($0.title).tag($0.id) }
                     Text("Off").tag("off")
                 }
-                Toggle("Force busy vaults", isOn: controller.binding(\.panicForces))
-            } header: {
-                Text("Panic lock")
-            } footer: {
-                Text("Forcing a busy vault can lose unsaved changes in open apps. ⌥-click the menu bar icon to lock all without forcing.").foregroundStyle(.secondary)
+                PDToggle("Force busy vaults", isOn: controller.binding(\.panicForces))
             }
-            Section {
-                Picker("Clicking the icon", selection: controller.binding(\.iconClick)) {
+            PDGroup {
+                PDPicker("Clicking the icon", selection: controller.binding(\.iconClick)) {
                     Text("Opens the panel").tag(IconClick.panel)
                     Text("Unlocks or locks the default vault").tag(IconClick.defaultVault)
                 }
                 .help("A right-click or Control-click always opens the menu")
-                Toggle("Launch at login", isOn: controller.binding(\.launchAtLogin))
-                if let problem = controller.loginAgentProblem {
-                    ProblemLabel("Launch at login isn't set up, so auto-lock stops after a restart. \(problem)")
-                }
-                Toggle("Open in Finder after unlocking", isOn: controller.binding(\.openAfterUnlock))
-            } footer: {
-                Text("Auto-lock only works while VaultBar is running.").foregroundStyle(.secondary)
+                PDToggle("Launch at login", caption: "Auto-lock only works while VaultBar is running.",
+                         problem: controller.loginAgentProblem.map { "Launch at login isn't set up, so auto-lock stops after a restart. \($0)" } ?? "",
+                         isOn: controller.binding(\.launchAtLogin))
+                PDToggle("Open in Finder after unlocking", isOn: controller.binding(\.openAfterUnlock))
             }
-            Section {
-                LabeledContent("Folder") {
+            PDGroup("Raycast Script Commands", caption: "One Unlock, one Lock and one Open script for each vault.") {
+                PDLine("Folder") {
                     HStack {
-                        Text(controller.config.raycastScriptsDir ?? "Off").foregroundStyle(.secondary)
+                        Text(controller.config.raycastScriptsDir ?? "Off").foregroundStyle(Theme.look.secondaryInk)
                             .lineLimit(1).truncationMode(.middle)
                         Button("Choose…") { controller.chooseRaycastFolder() }
+                            .pdButton(small: true, tip: "Where VaultBar writes the scripts")
                             .accessibilityLabel("Choose the Raycast scripts folder")
                         if controller.config.raycastScriptsDir != nil {
                             Button("Turn Off") { controller.update { $0.raycastScriptsDir = nil } }
+                                .pdButton(small: true, tip: "Stop writing Raycast scripts")
                                 .accessibilityLabel("Stop writing Raycast scripts")
                         }
                     }
                 }
-                Button("Regenerate Raycast scripts") { controller.syncScripts(announce: true) }
-                    .disabled(controller.config.raycastScriptsDir == nil)
-            } header: {
-                Text("Raycast Script Commands")
-            } footer: {
-                Text("One Unlock, one Lock and one Open script for each vault.").foregroundStyle(.secondary)
-            }
-            if !UsageData.endpoint().isEmpty {  // builds without a relay send nothing, so no switch either
-                Section {
-                    Toggle("Share anonymous usage data", isOn: $usageData)
-                        .onChange(of: usageData) { _, on in UsageData.enabled = on }
-                } header: {
-                    Text("Usage Data")
-                } footer: {
-                    Text("Once a day: app version, macOS version, Apple Silicon or Intel, language, how long VaultBar has been installed and how, its update settings, which of my other apps are on this Mac, which settings are on and counts such as unlocks, locks and launches, with a random ID that isn't tied to you or your Mac. Never vault names, paths or passwords. Turning this off deletes the ID.").foregroundStyle(.secondary)
+                PDBlock {
+                    Button("Regenerate Raycast scripts") { controller.syncScripts(announce: true) }
+                        .pdButton(small: true, tip: "Write the scripts again")
+                        .disabled(controller.config.raycastScriptsDir == nil)
                 }
             }
-            Section("Guide") {
-                Button("VaultBar Guide") { GuideWindow.showTour() }
-                    .help("A short tour of unlocking, auto-lock, the panic hotkey, vault options and scripting")
+            if !UsageData.endpoint().isEmpty {  // builds without a relay send nothing, so no switch either
+                PDGroup("Usage Data") {
+                    PDToggle("Share anonymous usage data", isOn: $usageData)
+                        .onChange(of: usageData) { _, on in UsageData.enabled = on }
+                    PDBlock {
+                        Text("Once a day: app version, macOS version, Apple Silicon or Intel, language, how long VaultBar has been installed and how, its update settings, which of my other apps are on this Mac, which settings are on and counts such as unlocks, locks and launches, with a random ID that isn't tied to you or your Mac. Never vault names, paths or passwords. Turning this off deletes the ID.")
+                            .font(PDType.font(11.5)).foregroundStyle(Theme.look.secondaryInk)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
             }
-            Section {
-                LabeledContent("VaultBar \(version)") {
+            PDGroup("Guide") {
+                PDBlock {
+                    Button("VaultBar Guide") { GuideWindow.showTour() }
+                        .pdButton(small: true, tip: "A short tour of unlocking, auto-lock, the panic hotkey, vault options and scripting")
+                }
+            }
+            PDGroup {
+                PDLine("VaultBar \(version)") {
                     HStack {
                         Button("Welcome Guide…") { controller.showWelcome() }
+                            .pdButton(small: true, tip: "The window from the first launch")
                         Button("Check for Updates…") { controller.checkForUpdates() }
+                            .pdButton(small: true, tip: "Look for a newer version")
                         Button("About…") { controller.showAbout() }
+                            .pdButton(small: true, tip: "Who made it, and where to report an issue")
                     }
                 }
             }
         }
-        .formStyle(.grouped)
-        .fontDesign(.rounded).tint(Theme.look.accent)
         .onAppear { usageData = UsageData.enabled }
-        .frame(width: 520, height: height) // the grouped form scrolls instead of growing with every vault
     }
 }
 
-/// A warning or an error (CLR-5): the text stays primary, only the icon carries the colour.
-struct ProblemLabel: View {
-    let text: String
-    var isError = false
-
-    init(_ text: String, isError: Bool = false) {
-        self.text = text
-        self.isError = isError
-    }
-
-    var body: some View {
-        Label {
-            Text(text).fixedSize(horizontal: false, vertical: true)
-        } icon: {
-            Image(systemName: isError ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
-                .foregroundStyle(isError ? .red : .orange)
-        }
-    }
-}
-
-/// The same in an app window: the package's strip. Not in Settings, which keeps the system's own rows.
+/// A warning or an error in an app window: the package's strip.
 struct ProblemBanner: View {
     let text: String
     var isError = false
@@ -169,23 +167,25 @@ private struct VaultRow: View {
             } label: {
                 Image(systemName: isDefault ? "star.fill" : "star")
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(.borderless).foregroundStyle(Theme.look.accent)
+            .accessibilitySortPriority(1) // VoiceOver reads the star before the name, as it stands
             .help(isDefault ? "Default vault: ↩ in the panel and links without a name use it, and a click on the icon if you choose that below" : "Make default")
             .accessibilityLabel(isDefault ? "\(vault.name) is the default vault" : "Make \(vault.name) the default vault")
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    TextField("Name", text: $name).onSubmit(rename)
-                    if name != vault.name { Button("Rename", action: rename) }
+                    Text("Name").accessibilityHidden(true)
+                    TextField("Name", text: $name).labelsHidden().accessibilityLabel("Name").pdField().onSubmit(rename)
+                    if name != vault.name { Button("Rename", action: rename).pdButton(small: true, tip: "Save the new name (↩)") }
                     Button("Remove") {
                         if controller.confirm("Remove \(vault.name) from VaultBar?",
                                               "The image file stays. Its VaultBar settings are removed.", "Remove") {
                             controller.remove(vault)
                         }
                     }
-                        .help("Removes it from VaultBar only. The image file stays.")
+                        .pdButton(small: true, tip: "Removes it from VaultBar only. The image file stays.")
                         .accessibilityLabel("Remove \(vault.name) from VaultBar (the image file stays)")
                 }
-                Text(vault.imagePath).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                Text(vault.imagePath).font(PDType.font(11.5)).foregroundStyle(Theme.look.secondaryInk).lineLimit(1).truncationMode(.middle)
                 HStack {
                     Toggle("Read-only", isOn: controller.binding(vault, \.isReadOnly))
                         .help("Unlock read-only by default; ⌥ in the menu for the other mode")
@@ -193,27 +193,30 @@ private struct VaultRow: View {
                         .help("Mount with -nobrowse: not in Finder's sidebar, Desktop or file pickers")
                     Spacer()
                     Button("Change Password…") { controller.showChangePassword(vault) }
+                        .pdButton(small: true, tip: "Change the password that opens this vault")
                         .accessibilityLabel("Change the password of \(vault.name)")
                 }
                 .toggleStyle(.checkbox)
                 .controlSize(.small)
                 HStack {
                     Text("Mounts at \(vault.mountPoint ?? "/Volumes (default)")")
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        .font(PDType.font(11.5)).foregroundStyle(Theme.look.secondaryInk).lineLimit(1).truncationMode(.middle)
                     Spacer()
                     Button("Private Folder…") { controller.chooseMountFolder(vault) }
-                        .help("Mount at a folder of your choice; it exists only while the vault is unlocked")
+                        .pdButton(small: true, tip: "Mount at a folder of your choice; it exists only while the vault is unlocked")
                         .accessibilityLabel("Choose a private mount folder for \(vault.name)")
                     if vault.mountPoint != nil {
                         Button("Use /Volumes") { controller.update { config in
                             if let index = config.vaults.firstIndex(where: { $0.name == vault.name }) { config.vaults[index].mountPoint = nil }
                         } }
+                        .pdButton(small: true, tip: "Mount it under /Volumes again")
                         .accessibilityLabel("Mount \(vault.name) under /Volumes again")
                     }
                 }
                 .controlSize(.small)
             }
         }
+        .accessibilityElement(children: .contain)
     }
 
     private func rename() {
@@ -260,7 +263,7 @@ struct NewVaultView: View {
             ProblemBanner("Save this password in your password manager first. There is no recovery key.")
             Form {
                 TextField("Name", text: $name)
-                TextField("Volume name", text: $volumeName, prompt: Text(name.isEmpty ? "Same as name" : name))
+                TextField("Volume name", text: $volumeName, prompt: Theme.look.example(name.isEmpty ? "Same as name" : name))
                 LabeledContent("Folder") {
                     HStack {
                         Text(folder?.path ?? "None").lineLimit(1).truncationMode(.middle)
