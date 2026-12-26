@@ -28,7 +28,11 @@ brew install --cask roypadina/tap/vaultbar
 
 <br>
 
-<img src="docs/demo.gif" alt="VaultBar in action: a click on the menu bar icon opens the unlock panel, the password is typed and never stored, the menu lists the vault as unlocked, and after idle time it locks itself again" width="720">
+<img src="docs/demo.gif" alt="VaultBar in action: a click on the menu bar icon opens the panel with the vault's Unlock button, the password is typed and never stored, the panel then shows the vault as unlocked with Lock and Open in Finder, and after idle time it locks itself again" width="720">
+
+<br>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/panel-dark.png"><img src="docs/screenshots/panel.png" alt="The panel under the menu bar icon: 1 vault is unlocked, a card for Personal with Unlock and Unlock &amp; Open, a card for Work with Lock and Open in Finder" width="400"></picture>
 
 <br>
 
@@ -70,9 +74,11 @@ Comparison from each project's public docs at the time of writing; check their s
 
 ## Features
 
-- **One click** — left-click the menu bar icon to lock or unlock your default vault. Right-click (or Control-click)
-  for every vault (Unlock… / Lock, **Open in Finder** or **Unlock & Open…**), Lock All, New Vault…, Add Existing
-  Vault…, Settings….
+- **One panel** — click the menu bar icon: a card per vault with its state and its buttons (Unlock… and **Unlock & Open…**,
+  or Lock and **Open in Finder**), Lock All, Pause Auto-Lock, History and Settings. Return presses the default vault's button,
+  the arrow keys pick another vault, ⌘O opens it.
+- **The menu** — right-click (or Control-click) the icon, or press ⋯ in the panel, for every command, with New Vault…, Add
+  Existing Vault…, the Guide and Quit.
 - **Welcome window** on first launch (once, also after an update): where the icon lives, that the password is never
   stored, a **Launch at login** switch and a first step. Reopen it from **Settings → Welcome Guide…**.
 - **VaultBar Guide** in the menu bar menu (also in About and Settings) opens a short tour. After an update with new
@@ -96,7 +102,7 @@ Comparison from each project's public docs at the time of writing; check their s
 - **Notifications** when idle or screen-lock auto-lock locks a vault (sleep locks are silent), before idle auto-lock
   force-locks a busy one (with **Keep unlocked 15 min**), and when a lock fails (sleep included). The wording never names a vault: notifications can show on the lock screen.
   macOS asks for the notification permission after your first unlock, not at launch.
-- **History**: the menu shows the last event ("Last: Locked Work (idle 15 min), 10:42"); **History** lists the last
+- **History**: the panel and the menu show the last event ("Last: Locked Work (idle 15 min), 10:42"); **History** lists the last
   50. Kept in memory only.
 - **Change password…** (Settings, per vault, while it's locked), with a check that the new password opens the image.
 - **Unlock prompt hints**: Caps Lock and the current keyboard layout, the usual causes of a "wrong" password.
@@ -154,9 +160,9 @@ VaultBar stopped for 1–2 s (coming from 0.1.2 or older, quit VaultBar and open
 
 ## Usage
 
-1. Click the menu bar icon → **New Vault…** (or **Add Existing Vault…**).
+1. Click the menu bar icon → **New Vault…** (or **Add Existing Vault…**). Once you have a vault, both are in the ⋯ menu.
 2. **Save the password in your password manager first.** There is no recovery key.
-3. Left-click the icon to unlock or lock. The password prompt is ready to type right away (also when opened from
+3. Click the icon and then **Unlock…** or **Lock** (or press Return for your default vault). The password prompt is ready to type right away (also when opened from
    Raycast or a `vaultbar://` link); Enter unlocks, Esc cancels. The vault mounts in Finder like any disk.
 4. Once per new vault, stop Spotlight from indexing it (VaultBar shows the command with a Copy button):
    `sudo mdutil -i off "/Volumes/<volume name>"`.
@@ -188,7 +194,7 @@ read-only by default). ⌥-click the menu bar icon to lock everything. The menu 
 ```
 
 - `idleMinutes: 0` turns idle locking off. `raycastScriptsDir` is optional (no scripts without it).
-- `openAfterUnlock: true` opens the vault in Finder after every unlock: the menu bar click, the menu's Unlock…,
+- `openAfterUnlock: true` opens the vault in Finder after every unlock: Unlock… in the panel and the menu,
   `vaultbar://unlock` and the Raycast Unlock script. Default `false`.
 - Per vault, all optional: `mountPoint` (a private mount folder; without it macOS uses `/Volumes/<volume>`), `hidden`
   (`-nobrowse`), `readOnly` (the default unlock mode).

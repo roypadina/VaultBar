@@ -1,5 +1,7 @@
 import AppKit
 import Carbon
+import PadinaDesignSystem
+import SwiftUI
 import VaultBarCore
 
 /// The unlock prompt. A non-activating panel can become the key window, and so take the keyboard, without
@@ -7,11 +9,9 @@ import VaultBarCore
 /// `open vaultbar://...`, may keep it), so the panel never depends on it.
 final class PasswordPanel: NSPanel {
     /// The mount mode, visible and switchable before unlocking (⌘R): icon + "<vault> — Read-Only" + a segmented control.
-    private let modeIcon = NSImageView()
-    private let modeTitle = NSTextField(labelWithString: "")
+    private let header = NSHostingView(rootView: PromptHeader())
     private let mode = NSSegmentedControl(labels: ["Read & Write", "Read-Only"], trackingMode: .selectOne, target: nil, action: nil)
     private var vaultName = ""
-    private let message = NSTextField(wrappingLabelWithString: "")
     private let field = NSSecureTextField()
     /// Caps Lock and the keyboard layout: the usual reasons a right password is "wrong".
     private let hint = NSTextField(labelWithString: "")
@@ -31,26 +31,19 @@ final class PasswordPanel: NSPanel {
         field.placeholderString = "Password"
         field.target = self
         field.action = #selector(submit)
-        let cancel = NSButton(title: "Cancel", target: self, action: #selector(cancelOperation(_:)))
-        cancel.keyEquivalent = "\u{1b}"
-        let unlock = NSButton(title: "Unlock", target: self, action: #selector(submit))
-        unlock.keyEquivalent = "\r"
-        let buttons = NSStackView(views: [NSView(), cancel, unlock])
-        hint.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        hint.textColor = .secondaryLabelColor
-        modeTitle.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
-        modeIcon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 18, weight: .semibold)
-        let header = NSStackView(views: [modeIcon, modeTitle])
+        let buttons = PDFirstMouseHostingView(rootView: PromptButtons(cancel: { [weak self] in self?.cancelOperation(nil) },
+                                                                      unlock: { [weak self] in self?.submit() }))
+        backgroundColor = NSColor(Theme.look.window)
         mode.target = self
         mode.action = #selector(modeChanged)
         mode.setAccessibilityLabel("Mount mode")
         mode.toolTip = "⌘R switches"
-        let stack = NSStackView(views: [header, mode, message, field, hint, buttons])
+        let stack = NSStackView(views: [header, mode, field, hint, buttons])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 12
         stack.edgeInsets = NSEdgeInsets(top: 16, left: 20, bottom: 16, right: 20)
-        for view in [header, message, field, hint, buttons] { view.widthAnchor.constraint(equalToConstant: 300).isActive = true }
+        for view in [header, field, hint, buttons] { view.widthAnchor.constraint(equalToConstant: 300).isActive = true }
         contentView = stack
         DistributedNotificationCenter.default().addObserver(
             forName: .init("com.apple.Carbon.TISNotifySelectedKeyboardInputSourceChanged"), object: nil, queue: .main
@@ -66,7 +59,7 @@ final class PasswordPanel: NSPanel {
         }
         hint.stringValue = parts.joined(separator: " · ")
         let capsLock = parts.first == "Caps Lock is on" // primary colour and semibold: orange text fails contrast
-        hint.textColor = capsLock ? .labelColor : .secondaryLabelColor
+        hint.textColor = NSColor(capsLock ? Theme.look.ink : Theme.look.secondaryInk)
         hint.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: capsLock ? .semibold : .regular)
     }
 
@@ -74,8 +67,8 @@ final class PasswordPanel: NSPanel {
     func configure(vault: String, readOnly: Bool, message text: String) {
         vaultName = vault
         mode.selectedSegment = readOnly ? 1 : 0
+        header.rootView.message = text
         showMode()
-        message.stringValue = text
         updateHint()
     }
 
@@ -84,10 +77,8 @@ final class PasswordPanel: NSPanel {
 
     private func showMode() {
         title = "Unlock \(vaultName) — \(modeName)"
-        modeTitle.stringValue = "\(vaultName) — \(modeName)"
-        modeIcon.image = NSImage(systemSymbolName: isReadOnly ? "lock.doc.fill" : "lock.open.fill", accessibilityDescription: nil)
-        modeIcon.contentTintColor = isReadOnly ? .systemBlue : NSColor(srgbRed: 0.97, green: 0.72, blue: 0.29, alpha: 1)
-        modeTitle.textColor = isReadOnly ? .systemBlue : .labelColor
+        header.rootView.title = "\(vaultName) — \(modeName)"
+        header.rootView.readOnly = isReadOnly
         field.setAccessibilityLabel("Password for \(vaultName), \(modeName)")
     }
 
@@ -160,5 +151,38 @@ final class PasswordPanel: NSPanel {
             return true
         }
         return super.performKeyEquivalent(with: event)
+    }
+}
+
+/// The prompt's icon, "<vault> — Read-Only" and what it asks. Amber: read and write. Blue: read-only.
+private struct PromptHeader: View {
+    var title = "", message = "", readOnly = false
+    private let theme = Theme.look
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            PDCircle(readOnly ? .news : .turn, icon: readOnly ? "lock.doc.fill" : "lock.open.fill", size: 36)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: title).font(PDType.headline).foregroundStyle(readOnly ? theme.tone(.news).ink : theme.ink)
+                Text(verbatim: message).font(PDType.font(13)).foregroundStyle(theme.ink)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(width: 300, alignment: .leading)
+        .environment(\.pdTheme, theme)
+    }
+}
+
+struct PromptButtons: View {
+    let cancel: () -> Void, unlock: () -> Void
+
+    var body: some View {
+        HStack(spacing: PDSpace.gap) {
+            Spacer(minLength: 0)
+            Button("Cancel", action: cancel).keyboardShortcut(.cancelAction).pdButton(tip: "Close without unlocking (esc)")
+            Button("Unlock", action: unlock).keyboardShortcut(.defaultAction).pdButton(.filled, tip: "Unlock the vault (↩)")
+        }
+        .frame(width: 300)
+        .environment(\.pdTheme, Theme.look).environment(\.pdFloats, .system)
     }
 }

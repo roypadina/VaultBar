@@ -1,8 +1,10 @@
-// VaultBar demo: the real PasswordPanel (PasswordPanel.swift, compiled unchanged against the real VaultBarCore) over fake data.
-// Nothing is mounted or unlocked and the app is never launched: the panel is only drawn into a bitmap. Status glyphs are the app's own
-// Assets/icons PNGs, composed like AppController.statusImage; menu rows copy AppController.showMenu.
+// VaultBar demo: the app's real panel and PasswordPanel (its sources, compiled unchanged) over fake data.
+// Nothing is mounted or unlocked and the app is never launched: both are only drawn into a bitmap. Status glyphs are the app's own
+// Assets/icons PNGs, composed like AppController.statusImage.
 import AppKit
+import PadinaDesignSystem
 import SwiftUI
+import VaultBarCore
 
 private let W = Demo.size.width, H = Demo.size.height
 private let vaultName = "Work"  // fake; the default vault (Config.defaultVault)
@@ -30,6 +32,7 @@ private final class FocusBox: NSView {
     let field: NSSecureTextField
     init(field: NSSecureTextField) { self.field = field; super.init(frame: .zero) }
     required init?(coder: NSCoder) { fatalError() }
+    override func draw(_ dirtyRect: NSRect) { NSColor(Theme.look.window).setFill(); bounds.fill() }  // the panel's backgroundColor
     override func viewDidMoveToWindow() {  // PasswordPanel.ask: makeFirstResponder(field); a real field editor puts the caret after the typed text
         guard window?.makeFirstResponder(field) == true else { return }
         (field.currentEditor() as? NSTextView)?.setSelectedRange(NSRange(location: field.stringValue.utf16.count, length: 0))
@@ -75,7 +78,7 @@ private final class FocusRing: NSView {
     // Font and colour too: Caps Lock at render time would make it semibold + labelColor (PasswordPanel.swift:70-73).
     for label in descendants(NSTextField.self, of: content) where label.font?.pointSize == NSFont.smallSystemFontSize {
         label.stringValue = "Keyboard: ABC"  // PasswordPanel.swift:65 format
-        label.font = .systemFont(ofSize: NSFont.smallSystemFontSize); label.textColor = .secondaryLabelColor
+        label.font = .systemFont(ofSize: NSFont.smallSystemFontSize); label.textColor = NSColor(Theme.look.secondaryInk)
     }
     let host = Host(content: content, field: field)
     host.preferredContentSize = content.fittingSize
@@ -102,32 +105,32 @@ private final class FocusRing: NSView {
     return c.makeImage()!
 }
 
-// MARK: menu (AppController.showMenu, one unlocked vault, history has one entry)
+// MARK: the real panel
 
-private let menuRows: [MenuMock.Row] = [
-    .item("\(vaultName) (default) — Unlocked", symbol: "lock.open.fill", enabled: false),   // :353 title, :356 image, :357 disabled
-    .item("Lock"),                                                                          // :360 command("Lock", .lock, vault)
-    .item("Open in Finder"),                                                                // :361
-    .separator,                                                                             // :375
-    .item("Lock All"),                                                                      // :377, enabled :378 while a vault is unlocked
-    .item("Pause Auto-Lock for 1 Hour"),                                                    // :380 (pause not active)
-    .item("Last: Unlocked \(vaultName), 9:41 AM", enabled: false),                          // :383 + record() :521, time = date.formatted(.shortened)
-    .item("History"),                                                                       // :388
-    .separator,
-    .item("New Vault…"),                                                                    // :390
-    .item("Add Existing Vault…"),                                                           // :391
-    .item("Settings…", key: "⌘,"),                                                          // :392
-    .separator,
-    .item("Report a Bug…"),                                                                 // AppController feedback items
-    .item("Request a Feature…"),
-    .separator,
-    .item("About VaultBar"),                                                                // :394
-    .item("VaultBar Guide"),                                                                // AppController guide item
-    .item("What's New in VaultBar"),                                                        // shown once a released news page exists
-    .item("Support on Ko-fi ☕"),                                                            // :395
-    .separator,
-    .item("Quit VaultBar", key: "⌘Q"),                                                      // :397
-]
+/// What a click on the icon opens, with one made-up vault.
+@MainActor private func panelImage(unlocked: Bool) -> CGImage {
+    var config = Config.seed
+    config.vaults = [Vault(name: vaultName, imagePath: "/Users/alice/Vaults/Work.sparsebundle")]
+    config.defaultVault = vaultName
+    let mounted = unlocked ? [HDIUtil.resolve(config.vaults[0].imagePath): Mount(path: "/Volumes/Work", readOnly: false)] : [:]
+    let controller = AppController(preview: config, mounted: mounted)
+    let view = NSHostingView(rootView: VaultPanelView(controller: controller) { _, _ in }
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous)).environment(\.controlActiveState, .key))
+    view.frame.size = view.fittingSize
+    let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.appearance = NSAppearance(named: .darkAqua)
+    (window.isOpaque, window.backgroundColor) = (false, .clear)
+    window.contentView = view
+    view.layoutSubtreeIfNeeded()
+    RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+    let size = view.bounds.size
+    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * Demo.scale), pixelsHigh: Int(size.height * Demo.scale), bitsPerSample: 8,
+                               samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    rep.size = size
+    view.cacheDisplay(in: view.bounds, to: rep)
+    return rep.cgImage!
+}
 
 private let clock941 = Demo.clock, clock942 = "Thu Oct 30 9:42 AM", clock956 = "Thu Oct 30 9:56 AM", clock957 = "Thu Oct 30 9:57 AM"
 
@@ -139,6 +142,9 @@ private let clock941 = Demo.clock, clock942 = "Thu Oct 30 9:42 AM", clock956 = "
     // NSWindow.center(): horizontally centred, a little above the vertical centre (approximated: 40 % of the free height above the window).
     let panelOrigin = CGPoint(x: ((W - panelSize.width) / 2).rounded(), y: (Demo.barHeight + (H - Demo.barHeight - panelSize.height) * 0.40).rounded())
 
+    let lockedPanel = panelImage(unlocked: false), openPanel = panelImage(unlocked: true)
+    let popoverSize = CGSize(width: CGFloat(openPanel.width) / Demo.scale, height: CGFloat(openPanel.height) / Demo.scale)
+
     // The kit's menu bar takes one SF-Symbol/text item. Reserve an 18 pt blank text slot for the app's real glyph and draw it on top.
     let space = NSAttributedString(string: " ", attributes: [.font: NSFont.systemFont(ofSize: 13)]).size().width
     let slot = StatusItem(text: String(repeating: " ", count: Int((18 / space).rounded(.up))))
@@ -147,9 +153,10 @@ private let clock941 = Demo.clock, clock942 = "Thu Oct 30 9:42 AM", clock956 = "
     let glyphCenter = CGPoint(x: item.midX, y: Demo.barHeight / 2)
     let item3 = Canvas(background: nil).menuBar(app: slot, clock: clock942)       // scene 3
     let glyphCenter3 = CGPoint(x: item3.midX, y: Demo.barHeight / 2)
-    let menu = Canvas.menuFrame(menuRows, under: item3)
-    let rowFrames = MenuMock.frames(menuRows).map { $0.offsetBy(dx: menu.minX, dy: menu.minY) }
-    func rowPoint(_ i: Int) -> CGPoint { CGPoint(x: menu.minX + 100, y: rowFrames[i].midY) }
+    /// The popover's corner: centred under the icon, inside the screen.
+    func popoverOrigin(_ item: CGRect) -> CGPoint { CGPoint(x: min(item.midX - popoverSize.width / 2, W - popoverSize.width - 10).rounded(), y: Demo.barHeight + 8) }
+    /// The middle of the card's first button (18 pt from the card's bottom, 118 pt header, 12 pt over the card).
+    func mainButton(_ item: CGRect) -> CGPoint { CGPoint(x: popoverOrigin(item).x + 110, y: popoverOrigin(item).y + 201) }
 
     /// Menu bar with the app's glyph; `pressed` = the item is highlighted (button down, or its menu open).
     func bar(unlocked isUnlocked: Bool, clock: String, pressed: Bool = false) -> Canvas {
@@ -165,33 +172,34 @@ private let clock941 = Demo.clock, clock942 = "Thu Oct 30 9:42 AM", clock956 = "
         bar(unlocked: false, clock: clock941).image
     }
 
-    // 2. a plain click toggles the default vault (StatusClick.toggleDefault): the password panel opens at once, ten characters are typed,
-    //    Return closes it, the mount finishes a moment later and the glyph gets the unlocked badge.
-    let path2 = CursorPath(start: CGPoint(x: W * 0.72, y: H * 0.46), moves: [.init(t0: 0.10, t1: 0.70, to: glyphCenter)], clicks: [0.85])
-    let typeStart = 1.5, typeStep = 0.14, returnAt = 3.2, mountedAt = 3.5
-    let s2 = Scene(name: "unlock", duration: 4.0, caption: "Click, type the password. It is never stored.") { t in
-        let isOpen = t >= 0.85 && t < returnAt + 0.06
-        let c = bar(unlocked: t >= mountedAt, clock: clock941, pressed: down(t, 0.85))
-        if isOpen {
+    // 2. a plain click opens the panel (StatusClick.panel); Unlock… closes it and asks for the password. Ten characters are typed,
+    //    Return closes the prompt, the mount finishes a moment later and the glyph gets the unlocked badge.
+    let path2 = CursorPath(start: CGPoint(x: W * 0.72, y: H * 0.46), moves: [.init(t0: 0.10, t1: 0.70, to: glyphCenter), .init(t0: 1.25, t1: 1.75, to: mainButton(item))],
+                           clicks: [0.85, 2.05])
+    let typeStart = 2.7, typeStep = 0.14, returnAt = 4.4, mountedAt = 4.7
+    let s2 = Scene(name: "unlock", duration: 5.2, caption: "Unlock, type the password. It is never stored.") { t in
+        let c = bar(unlocked: t >= mountedAt, clock: clock941, pressed: t >= 0.85 && t < 2.05)
+        let shown = ramp(t, 0.85, 0.97) * (1 - ramp(t, 2.05, 2.17))
+        if shown > 0 { c.panel(lockedPanel, at: popoverOrigin(item), radius: 14, alpha: CGFloat(shown)) }
+        if t >= 2.15 && t < returnAt + 0.06 {
             let typed = min(typedMax, max(0, Int(((t - typeStart) / typeStep).rounded(.down)) + 1))
-            c.window(panels[t < typeStart ? 0 : typed], at: panelOrigin, radius: 16, alpha: CGFloat(ramp(t, 0.85, 0.93) * (1 - ramp(t, returnAt, returnAt + 0.06))))
+            c.window(panels[t < typeStart ? 0 : typed], at: panelOrigin, radius: 16, alpha: CGFloat(ramp(t, 2.15, 2.23) * (1 - ramp(t, returnAt, returnAt + 0.06))))
         }
         let click = path2.click(t)
-        c.cursor(at: path2.position(t), alpha: CGFloat(ramp(t, 0.0, 0.25) * (1 - ramp(t, 1.15, 1.40))), press: click.press, pulse: click.pulse)
+        c.cursor(at: path2.position(t), alpha: CGFloat(ramp(t, 0.0, 0.25) * (1 - ramp(t, 2.35, 2.60))), press: click.press, pulse: click.pulse)
         return c.image
     }
 
-    // 3. right-click (Control-click) opens the menu: StatusClick.menu. Hover follows the cursor; a click elsewhere closes it at once.
+    // 3. the panel again, now with Lock and Open in Finder; a click elsewhere closes it at once.
     let path3 = CursorPath(start: CGPoint(x: W * 0.74, y: H * 0.44),
                            moves: [.init(t0: 0.10, t1: 0.70, to: glyphCenter3),
-                                   .init(t0: 1.20, t1: 1.70, to: rowPoint(1)),
+                                   .init(t0: 1.20, t1: 1.70, to: mainButton(item3)),
                                    .init(t0: 2.40, t1: 2.85, to: CGPoint(x: W * 0.30, y: H * 0.55))],
                            clicks: [0.85, 3.00])
-    let s3 = Scene(name: "menu", duration: 3.4, caption: "Right-click: Lock, Open in Finder, Lock All") { t in
-        let fadeIn = ramp(t, 0.85, 0.97), fadeOut = 1 - ramp(t, 3.00, 3.12)
-        let open = t >= 0.85 && fadeOut > 0
-        let c = bar(unlocked: true, clock: clock942, pressed: open)
-        if open { c.menu(menuRows, under: item3, hover: path3.position(t), alpha: CGFloat(min(fadeIn, fadeOut))) }
+    let s3 = Scene(name: "panel", duration: 3.4, caption: "Lock it, open it in Finder, or Lock All") { t in
+        let shown = min(ramp(t, 0.85, 0.97), 1 - ramp(t, 3.00, 3.12))
+        let c = bar(unlocked: true, clock: clock942, pressed: t >= 0.85 && shown > 0)
+        if shown > 0 { c.panel(openPanel, at: popoverOrigin(item3), radius: 14, alpha: CGFloat(shown)) }
         let click = path3.click(t)
         c.cursor(at: path3.position(t), alpha: CGFloat(ramp(t, 0.0, 0.25) * (1 - ramp(t, 3.15, 3.35))), press: click.press, pulse: click.pulse)
         return c.image
@@ -206,6 +214,7 @@ private let clock941 = Demo.clock, clock942 = "Thu Oct 30 9:42 AM", clock956 = "
 
 @main struct VaultBarDemo {
     @MainActor static func main() {
+        PDApp.icon = NSImage(contentsOfFile: "\(ProcessInfo.processInfo.environment["VB_ASSETS"] ?? "Assets/icons")/AppIcon.icns")
         _ = NSApplication.shared  // PasswordPanel is an NSPanel: AppKit must be up before the scenes build it (Demo.run asks for it too late)
         Demo.run(scenes: vaultBarScenes())
     }

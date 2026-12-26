@@ -5,9 +5,9 @@ import VaultBarCore
 
 let arguments = Array(CommandLine.arguments.dropFirst())
 
-// `VaultBar --render-settings|--render-newvault|--render-history out.png`: draws that window with demo data, offscreen
-// (light appearance, 2x), for the README. Never touches real vaults or the real config.
-if arguments.count == 2, ["--render-settings", "--render-newvault"].contains(arguments[0]) {
+// `VaultBar --render-settings|--render-newvault|--render-panel|--render-panel-dark out.png`: draws that window with demo data, offscreen
+// (light appearance unless it says dark, 2x), for the README. Never touches real vaults or the real config.
+if arguments.count == 2, ["--render-settings", "--render-newvault", "--render-panel", "--render-panel-dark"].contains(arguments[0]) {
     _ = NSApplication.shared
     let demo = try! JSONDecoder().decode(Config.self, from: Data("""
         {"defaultVault": "Personal", "launchAtLogin": true, "raycastScriptsDir": "~/Raycast",
@@ -20,9 +20,12 @@ if arguments.count == 2, ["--render-settings", "--render-newvault"].contains(arg
     let content: AnyView
     switch arguments[0] {
     case "--render-newvault": content = AnyView(NewVaultView(controller: controller, close: {}))
+    case "--render-panel", "--render-panel-dark":
+        let open = AppController(preview: demo, mounted: [HDIUtil.resolve(demo.vaults[1].imagePath): Mount(path: "/Volumes/Work", readOnly: true)])
+        content = AnyView(VaultPanelView(controller: open) { _, _ in })
     default: content = AnyView(SettingsView(controller: controller, height: 1149)) // the whole form, unscrolled
     }
-    renderPNG(content, to: URL(fileURLWithPath: arguments[1]))
+    renderPNG(content, dark: arguments[0] == "--render-panel-dark", to: URL(fileURLWithPath: arguments[1]))
     exit(0)
 }
 

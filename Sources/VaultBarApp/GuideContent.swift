@@ -1,5 +1,7 @@
 import AppKit
+import PadinaDesignSystem
 import SwiftUI
+import VaultBarCore
 
 /// The app's side of the guide kit (GuideState.swift + GuideWindow.swift are vendored and identical everywhere): the
 /// adapter, the pages and their pictures. A change users can see updates this file in the same change: a `news` page
@@ -23,10 +25,10 @@ enum GuideApp {
     static let reviewedFor = "0.7.1"
 
     static let tour: [GuidePage] = [
-        GuidePage(tour: "menu-bar", introduced: "0.6.0",
+        GuidePage(tour: "menu-bar", introduced: "0.6.0", updated: "NEXT", changed: "A click opens a panel with a card for each vault; right-click for the menu.",
                   title: "VaultBar lives in the menu bar",
-                  text: "Click the notebook icon to unlock or lock your default vault. Right-click or Control-click it for every vault, Settings… and VaultBar Guide, which opens this guide again.",
-                  picture: "The menu bar notebook icon with its menu open: the Work vault, Lock All, Settings… and VaultBar Guide.", art: .menuBar),
+                  text: "Click the notebook icon for a card per vault with its Unlock or Lock button; Return presses the default vault's. Right-click or Control-click it for the menu, with Settings… and VaultBar Guide, which opens this guide again.",
+                  picture: "The menu bar notebook icon with its panel open: the Work vault is locked, with Unlock and Unlock & Open buttons.", art: .menuBar),
         GuidePage(tour: "add-vault", introduced: "0.6.0",
                   title: "Create a vault or add one you have",
                   text: "New Vault… makes an encrypted disk image and warns about weak passwords and folders that sync to a cloud. Add Existing Vault… adds an encrypted .sparsebundle or .dmg you already have.",
@@ -60,10 +62,14 @@ enum GuideApp {
                   title: "New: the VaultBar Guide",
                   text: "A short guide walks through unlocking, auto-lock, the panic hotkey, vault options and scripting. Open it any time from VaultBar Guide in the menu bar menu, in About or in Settings.",
                   picture: "The first page of the VaultBar Guide.", art: .menuBar, guide: "menu-bar"),
+        GuidePage(news: "panel", introduced: "NEXT",
+                  title: "A click now opens a panel",
+                  text: "The menu bar icon opens a card per vault with its Unlock or Lock button, instead of unlocking the default vault at once. Press Return for the default vault. The full menu is a right-click away, or behind the panel's ⋯.",
+                  picture: "The menu bar notebook icon with its panel open: the Work vault is locked, with Unlock and Unlock & Open buttons.", art: .menuBar, guide: "menu-bar"),
         GuidePage(news: "fixes", introduced: "0.7.1",
                   title: "Fixes in this update",
                   text: "If VaultBar quits or your Mac shuts down while the Ko-fi card is open, the card now waits two weeks before it can come back.",
-                  picture: "The menu bar notebook icon with its menu open: the Work vault, Lock All, Settings… and VaultBar Guide.", art: .menuBar)
+                  picture: "The menu bar notebook icon with its panel open: the Work vault is locked, with Unlock and Unlock & Open buttons.", art: .menuBar)
     ]
 }
 
@@ -75,7 +81,9 @@ enum GuideArt: CaseIterable { case menuBar, newVault, unlock, autoLock, panic, v
 struct GuidePicture: View {
     let art: GuideArt
 
-    var body: some View {
+    var body: some View { picture.tint(Theme.look.accent) }
+
+    @ViewBuilder private var picture: some View {
         switch art {
         case .menuBar: menuBar
         case .newVault: newVault
@@ -90,7 +98,7 @@ struct GuidePicture: View {
     // MARK: pictures
 
     private var menuBar: some View {
-        VStack(alignment: .trailing, spacing: 4) {
+        VStack(alignment: .trailing, spacing: 6) {
             HStack(spacing: 14) {
                 Image(systemName: "wifi")
                 notebook
@@ -102,28 +110,37 @@ struct GuidePicture: View {
             .padding(.horizontal, 12).frame(height: 24)
             .frame(maxWidth: .infinity, alignment: .trailing)
             .background(.bar)
-            VStack(alignment: .leading, spacing: 0) {
-                menuRow("Work (default) — Locked", symbol: "lock.fill", dim: true)
-                menuRow("Unlock…", indent: true)
-                menuRow("Unlock & Open…", indent: true)
-                menuDivider
-                menuRow("Lock All", dim: true)
-                menuRow("Pause Auto-Lock for 1 Hour")
-                menuRow("History")
-                menuDivider
-                menuRow("Check for Updates…")
-                menuRow("New Vault…")
-                menuRow("Add Existing Vault…")
-                menuRow("Settings…", key: "⌘,")
-                menuDivider
-                menuRow("About VaultBar")
-                menuRow("VaultBar Guide", highlighted: true)
+            // The panel's own parts, not `VaultPanelView`: that one takes the keyboard.
+            VStack(spacing: 0) {
+                HStack(spacing: 12) {
+                    PDRing([PDCount(.quiet, 1)], size: 58)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("VaultBar").font(PDType.pill).foregroundStyle(look.accent)
+                        Text("Your vault is locked").font(PDType.headline)
+                        Text("Locks on sleep, screen lock, 15 min idle").font(PDType.small).foregroundStyle(look.secondaryInk)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 12).frame(height: 78)
+                .background(look.hero)
+                VStack(alignment: .leading, spacing: 0) {
+                    PDListRow(VaultPanelText.row(Vault(name: "Work", imagePath: ""), mount: nil, isDefault: true))
+                    HStack(spacing: PDSpace.gap) {
+                        pill("Unlock…", .filled)
+                        pill("Unlock & Open…")
+                    }
+                    .padding(.leading, 50).padding(.bottom, 9)
+                }
+                .pdCard()
+                .padding(10)
             }
-            .padding(5)
-            .frame(width: 250)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
-            .padding(.trailing, 60)
+            .foregroundStyle(look.ink)
+            .background(look.window)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(look.stroke))
+            .frame(width: 330)
+            .padding(.trailing, 20)
+            .modifier(AppLook())
         }
         .padding(.top, 8)
         .frame(maxHeight: .infinity, alignment: .top)
@@ -140,78 +157,58 @@ struct GuidePicture: View {
         }
     }
 
-    private var menuDivider: some View { Divider().padding(.vertical, 3) }
-
-    private func menuRow(_ title: String, symbol: String? = nil, key: String? = nil, indent: Bool = false, dim: Bool = false,
-                         highlighted: Bool = false) -> some View {
-        HStack(spacing: 5) {
-            if let symbol { Image(systemName: symbol).font(.system(size: 10)) }
-            Text(title)
-            Spacer()
-            if let key { Text(key).foregroundStyle(highlighted ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary)) }
-        }
-        .foregroundStyle(highlighted ? AnyShapeStyle(.white) : dim ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
-        .font(.system(size: 12))
-        .padding(.leading, indent ? 14 : 0)  // the vault's commands sit indented under its name
-        .padding(.horizontal, 8).frame(height: 15)
-        .background(highlighted ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 4))
-    }
-
     private var newVault: some View {
-        form(spacing: 6) {
-            ProblemLabel("Save this password in your password manager first. There is no recovery key.")
-                .font(.headline)
-            formRow("Name") { Text("Photos") }
-            formRow("Volume name") { Text("Photos").foregroundStyle(.tertiary) }
-            formRow("Folder") {
-                HStack(spacing: 6) {
-                    Text("~/Vaults")
-                    button("Choose…")
-                }
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                PDCircle(.news, icon: "lock.fill", size: 24)
+                Text("New Vault").font(PDType.title)
             }
-            formRow("Max size in GB (sparse, grows as needed)") { Text("50") }
-            formRow("Password") { Text(dots(14)) }
-            formRow("Confirm password") { Text(dots(14)) }
-            HStack {
+            ProblemBanner("Save this password in your password manager first. There is no recovery key.")
+            Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 3) {
+                gridRow("Name") { field("Photos") }
+                gridRow("Folder") {
+                    HStack(spacing: 6) {
+                        Text("~/Vaults")
+                        pill("Choose…", small: true)
+                    }
+                }
+                gridRow("Max size") { Text("50 GB (sparse, grows as needed)") }
+                gridRow("Password") { field(dots(14)) }
+                gridRow("Confirm password") { field(dots(14)) }
+            }
+            .font(PDType.font(12))
+            HStack(spacing: PDSpace.gap) {
                 Spacer()
-                button("Cancel")
-                button("Create", prominent: true)
+                pill("Cancel", small: true)
+                pill("Create", .filled, small: true)
             }
         }
-        .font(.callout)
-        .frame(width: 440)
-        .modifier(Card())
+        .modifier(AppWindow(width: 440, padding: 10))
     }
 
     private var unlock: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                Image(systemName: "lock.open.fill").font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Color(red: 0.97, green: 0.72, blue: 0.29))
-                Text("Work — Read & Write").bold()
+            HStack(alignment: .top, spacing: 12) {
+                PDCircle(.turn, icon: "lock.open.fill", size: 36)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Work — Read & Write").font(PDType.headline)
+                    Text("Enter the vault password.").font(PDType.font(13))
+                }
             }
             Picker("", selection: .constant(0)) {
                 Text("Read & Write").tag(0)
                 Text("Read-Only").tag(1)
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize()
-            Text("Enter the vault password.")
-            Text(dots(12))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 6).padding(.vertical, 3)
-                .background(.background, in: RoundedRectangle(cornerRadius: 5))
-                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.separator))
-            Text("Keyboard: ABC").font(.caption).foregroundStyle(.secondary)
-            HStack {
+            field(dots(12))
+            Text("Keyboard: ABC").font(PDType.small).foregroundStyle(look.secondaryInk)
+            HStack(spacing: PDSpace.gap) {
                 Spacer()
-                button("Cancel")
-                button("Unlock", prominent: true)
+                pill("Cancel")
+                pill("Unlock", .filled)
             }
         }
-        .font(.callout)
-        .padding(.horizontal, 18).padding(.vertical, 14)
-        .frame(width: 320)
-        .modifier(Card())
+        .modifier(AppWindow(width: 340))
     }
 
     private var autoLock: some View {
@@ -321,10 +318,32 @@ struct GuidePicture: View {
 
     // MARK: parts
 
+    private var look: PDTheme { Theme.look }
+
+    private func pill(_ title: String, _ kind: PDButtonStyle.Kind = .quiet, small: Bool = false) -> some View {
+        Button(title) {}.buttonStyle(PDButtonStyle(kind, small: small)).focusable(false)
+    }
+
+    private func gridRow<Value: View>(_ label: String, @ViewBuilder _ value: () -> Value) -> some View {
+        GridRow {
+            Text(label).gridColumnAlignment(.trailing)
+            value()
+        }
+    }
+
+    /// A text field with something typed.
+    private func field(_ text: String) -> some View {
+        Text(text)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .background(.background, in: RoundedRectangle(cornerRadius: 5))
+            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.separator))
+    }
+
     private func dots(_ count: Int) -> String { String(repeating: "•", count: count) }
 
-    private func form<Content: View>(spacing: CGFloat = 8, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: spacing, content: content).padding(12)
+    private func form<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8, content: content).padding(12)
     }
 
     private func formRow<Value: View>(_ label: String, @ViewBuilder _ value: () -> Value) -> some View {
@@ -344,11 +363,10 @@ struct GuidePicture: View {
         Toggle(title, isOn: .constant(on)).toggleStyle(.checkbox).controlSize(.small)
     }
 
-    private func button(_ title: String, prominent: Bool = false) -> some View {
+    private func button(_ title: String) -> some View {
         Text(title)
-            .foregroundStyle(prominent ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
             .padding(.horizontal, 8).padding(.vertical, 2)
-            .background(prominent ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.quaternary), in: RoundedRectangle(cornerRadius: 5))
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
     }
 
     private func popUp(_ title: String) -> some View {
@@ -358,6 +376,28 @@ struct GuidePicture: View {
         }
         .padding(.horizontal, 8).padding(.vertical, 1)
         .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+    }
+}
+
+/// The shared look, for a picture of the panel or an app window.
+private struct AppLook: ViewModifier {
+    func body(content: Content) -> some View {
+        content.fontDesign(.rounded).tint(Theme.look.accent).environment(\.pdTheme, Theme.look)
+    }
+}
+
+/// An app window on the picture's stage.
+private struct AppWindow: ViewModifier {
+    let width: CGFloat
+    var padding: CGFloat = 14
+
+    func body(content: Content) -> some View {
+        content
+            .foregroundStyle(Theme.look.ink)
+            .padding(padding).frame(width: width)
+            .background(Theme.look.window, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
+            .modifier(AppLook())
     }
 }
 

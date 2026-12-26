@@ -16,7 +16,8 @@ enum OnBusy {
 @MainActor
 final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     @Published private(set) var config = Config.seed
-    private var mounted: [String: Mount] = [:]
+    // Not @Published: both are written on every 30 s tick, and the panel and windows need a redraw only when they change.
+    private(set) var mounted: [String: Mount] = [:] { willSet { if newValue != mounted { objectWillChange.send() } } }
     /// Lock / unlock events for the menu's "Last:" line and the History window. Memory only.
     @Published private(set) var history = EventLog()
     /// Why the login agent couldn't be installed (nil: fine); shown under the Settings toggle.
@@ -24,7 +25,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     private var statusItem: NSStatusItem?
     private var prompting = false
     private var pendingForce = Set<String>()
-    private var pause = AutoLockPause()
+    private(set) var pause = AutoLockPause() { willSet { if newValue.until != pause.until { objectWillChange.send() } } }
     private var screenLocked = false
     /// attach / detach / create calls still running (see `background`)
     private var inFlight = 0
@@ -32,6 +33,8 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     private var attaching = Set<String>()
     private var windows: [String: NSWindow] = [:]
     private lazy var passwordPanel = PasswordPanel()
+    /// The panel under the menu bar icon.
+    private lazy var vaultPanel = VaultPopover(controller: self)
 
     /// This copy was started by the login agent (see `LoginAgent`).
     private let isAgentInstance = Instance.isAgentCopy
@@ -56,9 +59,11 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     override init() { super.init() }
 
     /// For rendering views with demo data (see `--render-settings`); never saved.
-    init(preview: Config) {
+    init(preview: Config, mounted: [String: Mount] = [:], pausedUntil: Date? = nil) {
         super.init()
         config = preview
+        self.mounted = mounted
+        if let pausedUntil { pause.start(duration: pausedUntil.timeIntervalSinceNow) }
     }
 
     // MARK: Launch
@@ -97,6 +102,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
             item.button?.target = self
             item.button?.action = #selector(statusItemClicked)
             item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+            item.button?.setAccessibilityHelp("Opens your vaults. Right-click or Control-click for the menu.")
             statusItem = item
         }
         let loginItem = applyLoginItem()
@@ -243,7 +249,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
 
     private var activity: Activity {
         Activity(prompting: prompting, inFlight: inFlight, pendingForce: pendingForce.count, paused: pause.isActive(),
-                 uiOpen: NSApp.modalWindow != nil || statusItem?.menu != nil || !windows.isEmpty || supportPromptShowing
+                 uiOpen: NSApp.modalWindow != nil || statusItem?.menu != nil || vaultPanel.isOpen || !windows.isEmpty || supportPromptShowing
                     || feedbackCardShowing || feedbackWindow != nil || GuideWindow.isShowing || guideWaiting)
     }
 
@@ -257,7 +263,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     /// What the guide waits for (`GuideApp.isBusy`): Welcome, the Ko-fi card, the password prompt, the status menu, an
     /// alert or a sheet. Not `activity`: that counts the guide itself.
     var guideBusy: Bool {
-        windows["welcome"] != nil || supportPromptShowing || feedbackCardShowing || feedbackWindow != nil || prompting || statusItem?.menu != nil
+        windows["welcome"] != nil || supportPromptShowing || feedbackCardShowing || feedbackWindow != nil || prompting || statusItem?.menu != nil || vaultPanel.isOpen
             || NSApp.modalWindow != nil || NSApp.windows.contains { $0.attachedSheet != nil }
     }
 
@@ -276,6 +282,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         refresh()
         let unlocked = config.vaults.filter { mountPoint($0) != nil }
         guard !unlocked.isEmpty else { return .terminateNow }
+        vaultPanel.close()
         NSApp.activate()
         let alert = NSAlert()
         alert.messageText = "Quit VaultBar?"
@@ -377,16 +384,25 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         let event = NSApp.currentEvent
         let flags = (event?.modifierFlags ?? []).union(NSEvent.modifierFlags)
         let right = event?.type == .rightMouseUp || event?.type == .rightMouseDown || (event?.buttonNumber ?? 0) == 1
-        let defaultVault = config.vault(named: nil)
-        switch StatusClick.action(rightButton: right, control: flags.contains(.control), option: flags.contains(.option),
-                                  hasDefault: defaultVault != nil) {
+        switch StatusClick.action(rightButton: right, control: flags.contains(.control), option: flags.contains(.option)) {
         case .menu: showMenu()
         case .lockAll: lockAll() // ⌥-click: clean, asks before forcing
-        case .toggleDefault: if let defaultVault { perform(.toggle, on: defaultVault, reason: "user") }
+        case .panel:
+            if passwordPanel.isVisible { return passwordPanel.makeKeyAndOrderFront(nil) } // asking already: bring it back
+            if let button = statusItem?.button { vaultPanel.toggle(under: button) }
         }
     }
 
     private func showMenu() {
+        vaultPanel.close()
+        // Attach the menu only for this click, so a left-click keeps opening the panel.
+        statusItem?.menu = makeMenu()
+        statusItem?.button?.performClick(nil)
+        statusItem?.menu = nil
+    }
+
+    /// Every command: the icon's right-click menu, also behind the panel's ⋯.
+    func makeMenu() -> NSMenu {
         refresh()
         let menu = NSMenu()
         menu.autoenablesItems = false // Lock All is enabled by hand
@@ -484,13 +500,10 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         menu.addItem(preview)
         menu.addItem(.separator())
         menu.addItem(menuItem("Quit VaultBar", #selector(NSApplication.terminate(_:)), key: "q", target: NSApp))
-        // Attach the menu only for this click, so a left-click keeps toggling the default vault.
-        statusItem?.menu = menu
-        statusItem?.button?.performClick(nil)
-        statusItem?.menu = nil
+        return menu
     }
 
-    @objc func checkForUpdates() { Updates.check() }
+    @objc func checkForUpdates() { vaultPanel.close(); Updates.check() }
     @objc private func showGuide() { supportPromptMakeWay(); GuideWindow.showTour() }
     @objc private func showNews() { supportPromptMakeWay(); GuideWindow.showNews() }
     @objc private func showAllNews() { supportPromptMakeWay(); GuideWindow.showAllNews() }
@@ -513,10 +526,21 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
 
     @objc private func menuPerform(_ sender: NSMenuItem) {
         guard let request = sender.representedObject as? VaultRequest, let vault = config.vault(named: request.name) else { return }
+        vaultPanel.close()
         perform(request.action, on: vault, reason: "user", readOnly: request.readOnly)
     }
 
+    /// A button on a vault's card. The panel closes first, and a second click while it does is dropped.
+    func panelPerform(_ action: VaultAction, on vault: Vault) {
+        guard vaultPanel.isOpen else { return }
+        vaultPanel.close()
+        perform(action, on: vault, reason: "user")
+    }
+
+    func panelLockAll() { if vaultPanel.isOpen { lockAll() } }
+
     @objc private func lockAll() {
+        vaultPanel.close()
         refresh()
         for vault in config.vaults { lock(vault, reason: "lock all", onBusy: .ask) }
     }
@@ -559,7 +583,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     // MARK: Unlock / lock / open
 
     /// `readOnly`: a one-off choice (⌥ menu item, `?readonly=`); nil uses the vault's own setting.
-    private func perform(_ action: VaultAction, on vault: Vault, reason: String, readOnly: Bool? = nil) {
+    func perform(_ action: VaultAction, on vault: Vault, reason: String, readOnly: Bool? = nil) {
         refresh()
         switch action.step(unlocked: mountPoint(vault) != nil, openAfterUnlock: config.openAfterUnlock) {
         case .nothing: break
@@ -764,7 +788,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         "Resume Auto-Lock (Paused Until \(pause.until?.formatted(date: .omitted, time: .shortened) ?? ""))"
     }
 
-    @objc private func togglePause() {
+    @objc func togglePause() {
         if pause.isActive() {
             pause.resume()
             log.notice("auto-lock resumed")
@@ -1071,6 +1095,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
             present: { [weak self] window in
                 guard let self else { return }
                 feedbackWindow = window
+                vaultPanel.close()
                 supportPromptTask?.cancel()
                 if supportPromptShowing { SupportPanel.respond(.snooze); SupportPanel.close() } // not the feedback card: it may be what opened this
                 AccessoryWindows.shared.show(window)
@@ -1170,9 +1195,10 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         SupportPanel.close()
     }
 
-    /// VaultBar's own UI (unlock prompt, a window, a dialog) comes first: a pending try is dropped, and a card still
+    /// VaultBar's own UI (unlock prompt, a window, a dialog) comes first: the panel closes, a pending try is dropped, and a card still
     /// unanswered counts as "Ask me in 2 weeks".
     private func supportPromptMakeWay() {
+        vaultPanel.close()
         supportPromptTask?.cancel()
         if supportPromptShowing {
             SupportPanel.respond(.snooze)
@@ -1181,7 +1207,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         if feedbackCardShowing { FeedbackCardPanel.answer(.notNow) }
     }
 
-    @objc private func showHistory() {
+    @objc func showHistory() {
         showWindow("history", "History", HistoryView(controller: self))
     }
 

@@ -354,18 +354,17 @@ struct VaultBarCoreTests {
         #expect(LaunchdJob.runningPID(launchctlPrint: nil) == nil)
     }
 
-    @Test("menu bar clicks: left toggles, right or Control-click opens the menu, ⌥-click locks all")
+    @Test("menu bar clicks: left opens the panel, right or Control-click opens the menu, ⌥-click locks all")
     func statusClicks() {
-        func click(right: Bool = false, control: Bool = false, option: Bool = false, hasDefault: Bool = true) -> StatusClick {
-            StatusClick.action(rightButton: right, control: control, option: option, hasDefault: hasDefault)
+        func click(right: Bool = false, control: Bool = false, option: Bool = false) -> StatusClick {
+            StatusClick.action(rightButton: right, control: control, option: option)
         }
-        #expect(click() == .toggleDefault)
+        #expect(click() == .panel)
         #expect(click(right: true) == .menu)
         #expect(click(control: true) == .menu)            // Control-click = right-click
         #expect(click(control: true, option: true) == .menu)
         #expect(click(option: true) == .lockAll)
         #expect(click(right: true, option: true) == .menu) // ⌥-right-click: still the menu
-        #expect(click(hasDefault: false) == .menu)
     }
 
     @Test("unregister: lock every mounted vault first; busy refuses unless forced")

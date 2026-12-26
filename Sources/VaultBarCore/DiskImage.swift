@@ -176,6 +176,11 @@ public enum HDIUtil {
 public struct Mount: Equatable, Sendable {
     public var path: String
     public var readOnly: Bool
+
+    public init(path: String, readOnly: Bool) {
+        self.path = path
+        self.readOnly = readOnly
+    }
 }
 
 public extension [String: Mount] {

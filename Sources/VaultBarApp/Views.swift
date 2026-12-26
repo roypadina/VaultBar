@@ -1,4 +1,5 @@
 import AppKit
+import PadinaDesignSystem
 import SwiftUI
 import VaultBarCore
 
@@ -105,6 +106,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .fontDesign(.rounded).tint(Theme.look.accent)
         .onAppear { usageData = UsageData.enabled }
         .frame(width: 520, height: height) // the grouped form scrolls instead of growing with every vault
     }
@@ -130,6 +132,19 @@ struct ProblemLabel: View {
     }
 }
 
+/// The same in an app window: the package's strip. Not in Settings, which keeps the system's own rows.
+struct ProblemBanner: View {
+    let text: String
+    var isError = false
+
+    init(_ text: String, isError: Bool = false) {
+        self.text = text
+        self.isError = isError
+    }
+
+    var body: some View { PDBanner(text, role: isError ? .fix : .turn, lines: nil) { EmptyView() } }
+}
+
 private struct VaultRow: View {
     @ObservedObject var controller: AppController
     let vault: Vault
@@ -150,7 +165,7 @@ private struct VaultRow: View {
                 Image(systemName: isDefault ? "star.fill" : "star")
             }
             .buttonStyle(.borderless)
-            .help(isDefault ? "Default vault (left-click on the menu bar icon)" : "Make default")
+            .help(isDefault ? "Default vault (↩ in the panel, and what a link without a name opens)" : "Make default")
             .accessibilityLabel(isDefault ? "\(vault.name) is the default vault" : "Make \(vault.name) the default vault")
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
@@ -236,45 +251,51 @@ struct NewVaultView: View {
     }
 
     var body: some View {
-        Form {
-            ProblemLabel("Save this password in your password manager first. There is no recovery key.")
-                .font(.headline)
-            TextField("Name", text: $name)
-            TextField("Volume name", text: $volumeName, prompt: Text(name.isEmpty ? "Same as name" : name))
-            LabeledContent("Folder") {
-                HStack {
-                    Text(folder?.path ?? "None").lineLimit(1).truncationMode(.middle)
-                    Button("Choose…", action: chooseFolder)
-                        .accessibilityLabel("Choose a folder for the new vault")
+        PDSheet("New Vault", icon: "lock.fill") {
+            ProblemBanner("Save this password in your password manager first. There is no recovery key.")
+            Form {
+                TextField("Name", text: $name)
+                TextField("Volume name", text: $volumeName, prompt: Text(name.isEmpty ? "Same as name" : name))
+                LabeledContent("Folder") {
+                    HStack {
+                        Text(folder?.path ?? "None").lineLimit(1).truncationMode(.middle)
+                        Button("Choose…", action: chooseFolder).pdButton(small: true, tip: "Where the vault's image file goes")
+                            .accessibilityLabel("Choose a folder for the new vault")
+                    }
                 }
+                LabeledContent("Max size") {
+                    HStack {
+                        TextField("", value: $sizeGB, format: .number).labelsHidden().frame(width: 70)
+                            .accessibilityLabel("Max size in GB (sparse, grows as needed)")
+                        Text("GB (sparse, grows as needed)").foregroundStyle(Theme.look.secondaryInk).accessibilityHidden(true)
+                    }
+                }
+                SecureField("Password", text: $password)
+                SecureField("Confirm password", text: $confirm)
             }
+            .formStyle(.columns).textFieldStyle(.roundedBorder)
             if let folder, let warning = SyncFolder.warning(for: folder) {
-                ProblemLabel("\(warning) You'll be asked to confirm.")
+                ProblemBanner("\(warning) You'll be asked to confirm.")
             }
-            TextField("Max size in GB (sparse, grows as needed)", value: $sizeGB, format: .number)
-            SecureField("Password", text: $password)
-            SecureField("Confirm password", text: $confirm)
             if !password.isEmpty {
                 ForEach(PasswordAdvice.warnings(for: password, names: [name, volume]), id: \.self) {
-                    ProblemLabel($0)
+                    ProblemBanner($0)
                 }
             }
             if let error {
-                ProblemLabel(error, isError: true)
+                ProblemBanner(error, isError: true)
             } else if let problem {
-                Text(problem).foregroundStyle(.secondary)
+                Text(problem).foregroundStyle(Theme.look.secondaryInk).fixedSize(horizontal: false, vertical: true)
             }
-            HStack {
-                Spacer()
-                Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
-                Button(creating ? "Creating…" : "Create", action: create)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(problem != nil || creating)
-            }
+        } buttons: {
+            Button("Cancel", action: cancel).keyboardShortcut(.cancelAction).pdButton(tip: "Close without making a vault (esc)")
+            Button(creating ? "Creating…" : "Create", action: create)
+                .keyboardShortcut(.defaultAction).pdButton(.filled, tip: "Make the encrypted disk image (↩)")
+                .disabled(problem != nil || creating)
         }
-        .formStyle(.grouped)
         .frame(width: 480)
         .fixedSize(horizontal: false, vertical: true)
+        .windowLook()
         .onDisappear(perform: clearPasswords)
     }
 
@@ -330,15 +351,15 @@ struct AboutView: View {
                 .accessibilityHidden(true)
 
             VStack(spacing: 2) {
-                Text("VaultBar").font(.title.bold())
+                Text("VaultBar").font(PDType.sentence)
                 Text("Version \(info["CFBundleShortVersionString"] as? String ?? "") (\(info["CFBundleVersion"] as? String ?? ""))")
                     .font(.callout)
-                    .foregroundStyle(.secondary)
-                Button("Check for Updates…") { Updates.check() }.padding(.top, 4)
+                    .foregroundStyle(Theme.look.secondaryInk)
+                Button("Check for Updates…") { Updates.check() }.pdButton(tip: "Look for a newer version").padding(.top, 4)
             }
 
             VStack(spacing: 8) {
-                Text("Made by Roy Padina").font(.headline)
+                Text("Made by Roy Padina").font(PDType.title)
                 Text("I'm a software engineer from Israel who builds small, focused Mac tools to fix the little annoyances in my own day — then shares them free and open source.")
                 Text("If this app saves you time, a coffee on Ko-fi keeps the next one coming. ☕")
             }
@@ -349,30 +370,28 @@ struct AboutView: View {
                 Link(destination: Self.koFi) {
                     Text("Support on Ko-fi ☕").frame(minWidth: 140)
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+                .pdButton(.filled, tip: "Open Ko-fi in the browser")
 
                 Link(destination: URL(string: "https://github.com/roypadina/VaultBar")!) {
                     Text("GitHub").frame(minWidth: 70)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
+                .pdButton(tip: "Open the source code in the browser")
             }
 
             Link("Report an issue", destination: URL(string: "https://github.com/roypadina/VaultBar/issues")!)
-                .font(.callout)
+                .font(.callout).foregroundStyle(Theme.look.accent)
             Button("VaultBar Guide") { GuideWindow.showTour() }
                 .buttonStyle(.link)
-                .font(.callout)
+                .font(.callout).foregroundStyle(Theme.look.accent)
                 .help("A short tour of unlocking, auto-lock, the panic hotkey, vault options and scripting")
 
             Divider()
 
             VStack(spacing: 8) {
-                Text("Have an idea, or want to help build it?").font(.headline)
+                Text("Have an idea, or want to help build it?").font(PDType.title)
                 Text("Feature requests and pull requests are welcome. Ko-fi supporters go to the front of the queue.")
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.look.secondaryInk)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -380,21 +399,23 @@ struct AboutView: View {
                     Link(destination: URL(string: "https://github.com/roypadina/VaultBar/issues/new?template=feature_request.yml")!) {
                         Text("Request a feature").frame(minWidth: 120)
                     }
-                    .buttonStyle(.bordered)
+                    .pdButton(tip: "Open the form on GitHub")
 
                     Link(destination: URL(string: "https://github.com/roypadina/VaultBar/blob/main/CONTRIBUTING.md")!) {
                         Text("Contribute").frame(minWidth: 90)
                     }
-                    .buttonStyle(.bordered)
+                    .pdButton(tip: "How to help, on GitHub")
                 }
             }
 
             Text("© Roy Padina · MIT")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.look.secondaryInk)
         }
+        .foregroundStyle(Theme.look.ink)
         .padding(24)
         .frame(width: 380)
+        .windowLook()
     }
 }
 
@@ -404,22 +425,26 @@ struct HistoryView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if controller.history.events.isEmpty {
-                Text("Nothing yet.").foregroundStyle(.secondary)
+                PDEmpty("Nothing yet", text: "Locks and unlocks will show up here.", icon: "clock", role: .news)
             } else {
                 List(Array(controller.history.events.reversed().enumerated()), id: \.offset) { _, event in
                     HStack(alignment: .firstTextBaseline) {
-                        Text(event.date.formatted(date: .omitted, time: .standard)).monospacedDigit().foregroundStyle(.secondary)
+                        Text(event.date.formatted(date: .omitted, time: .standard)).monospacedDigit().foregroundStyle(Theme.look.secondaryInk)
                         Text(event.text)
                     }
+                    .font(PDType.font(13))
                     .accessibilityElement(children: .combine)
+                    .listRowSeparatorTint(Theme.look.stroke)
                 }
                 .frame(minHeight: 240)
             }
             Text("The last 50 events, kept in memory only: cleared when VaultBar quits.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(PDType.meta).foregroundStyle(Theme.look.secondaryInk)
         }
+        .foregroundStyle(Theme.look.ink)
         .padding(16)
         .frame(width: 460)
+        .windowLook()
     }
 }
 
@@ -447,31 +472,30 @@ struct ChangePasswordView: View {
     }
 
     var body: some View {
-        Form {
-            ProblemLabel("Save the new password in your password manager first. There is no recovery key.")
-                .font(.headline)
-            Text("This changes the password that opens \(vault.name). It doesn't re-encrypt the data: copies of the image made earlier (backups, snapshots) still open with the old password. For a full re-key, create a new vault and copy the files over.")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            SecureField("Current password", text: $current)
-            SecureField("New password", text: $new)
-            SecureField("Confirm new password", text: $confirm)
-            ForEach(warnings, id: \.self) { ProblemLabel($0) }
+        PDSheet("Change Password", text: "This changes the password that opens \(vault.name). It doesn't re-encrypt the data: copies of the image made earlier (backups, snapshots) still open with the old password. For a full re-key, create a new vault and copy the files over.",
+                icon: "key.fill") {
+            ProblemBanner("Save the new password in your password manager first. There is no recovery key.")
+            Form {
+                SecureField("Current password", text: $current)
+                SecureField("New password", text: $new)
+                SecureField("Confirm new password", text: $confirm)
+            }
+            .formStyle(.columns).textFieldStyle(.roundedBorder)
+            ForEach(warnings, id: \.self) { ProblemBanner($0) }
             if let error {
-                ProblemLabel(error, isError: true)
+                ProblemBanner(error, isError: true)
             } else if let problem {
-                Text(problem).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(problem).foregroundStyle(Theme.look.secondaryInk).fixedSize(horizontal: false, vertical: true)
             }
-            HStack {
-                Spacer()
-                Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
-                Button(working ? "Changing…" : "Change Password", action: submit)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(problem != nil || working)
-            }
+        } buttons: {
+            Button("Cancel", action: cancel).keyboardShortcut(.cancelAction).pdButton(tip: "Close without changing it (esc)")
+            Button(working ? "Changing…" : "Change Password", action: submit)
+                .keyboardShortcut(.defaultAction).pdButton(.filled, tip: "Change it, then check that the new one opens the vault (↩)")
+                .disabled(problem != nil || working)
         }
-        .formStyle(.grouped)
         .frame(width: 460)
         .fixedSize(horizontal: false, vertical: true)
+        .windowLook()
         .onDisappear(perform: clear)
     }
 
