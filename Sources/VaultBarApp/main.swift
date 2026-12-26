@@ -23,7 +23,7 @@ if arguments.count == 2, ["--render-settings", "--render-newvault", "--render-pa
     case "--render-panel", "--render-panel-dark":
         let open = AppController(preview: demo, mounted: [HDIUtil.resolve(demo.vaults[1].imagePath): Mount(path: "/Volumes/Work", readOnly: true)])
         content = AnyView(VaultPanelView(controller: open) { _, _ in })
-    default: content = AnyView(SettingsView(controller: controller, height: 1149)) // the whole form, unscrolled
+    default: content = AnyView(SettingsView(controller: controller, height: 1187)) // the whole form, unscrolled
     }
     renderPNG(content, dark: arguments[0] == "--render-panel-dark", to: URL(fileURLWithPath: arguments[1]))
     exit(0)

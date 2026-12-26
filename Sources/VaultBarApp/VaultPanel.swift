@@ -226,10 +226,15 @@ final class VaultPopover: NSObject, NSPopoverDelegate {
         popover.close() // not performClose: that one may refuse
     }
 
+    /// The panel is open, or the press on the icon has just closed it (`.transient`): the release must do nothing more.
+    var closesOnThisClick: Bool { isOpen || Date().timeIntervalSince(closedAt) <= 0.3 }
+
     func toggle(under button: NSStatusBarButton) {
-        if isOpen { return close() }
-        // The press on the icon has just closed it (`.transient`): the release must not open it again.
-        guard Date().timeIntervalSince(closedAt) > 0.3 else { return }
+        if closesOnThisClick { close() } else { open(under: button) }
+    }
+
+    func open(under button: NSStatusBarButton) {
+        guard !isOpen else { return }
         controller.refresh()
         let height = (button.window?.screen ?? NSScreen.main)?.visibleFrame.height ?? 700
         let host = NSHostingController(rootView: VaultPanelView(controller: controller, room: min(660, height - 40)) { [unowned controller] in controller.panelPerform($0, on: $1) })

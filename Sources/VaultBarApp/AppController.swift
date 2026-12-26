@@ -102,7 +102,6 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
             item.button?.target = self
             item.button?.action = #selector(statusItemClicked)
             item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
-            item.button?.setAccessibilityHelp("Opens your vaults. Right-click or Control-click for the menu.")
             statusItem = item
         }
         let loginItem = applyLoginItem()
@@ -344,6 +343,8 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
                        accessibilityDescription: nil)
         image?.accessibilityDescription = "VaultBar: \(state)"
         statusItem?.button?.image = image
+        statusItem?.button?.setAccessibilityHelp((config.iconClick == .panel ? "Opens your vaults." : "Unlocks or locks the default vault.")
+            + " Right-click or Control-click for the menu.")
         // No toolTip: on macOS 27 a status-item tooltip can stick on screen and follow the pointer (stray banner).
     }
 
@@ -384,9 +385,14 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         let event = NSApp.currentEvent
         let flags = (event?.modifierFlags ?? []).union(NSEvent.modifierFlags)
         let right = event?.type == .rightMouseUp || event?.type == .rightMouseDown || (event?.buttonNumber ?? 0) == 1
-        switch StatusClick.action(rightButton: right, control: flags.contains(.control), option: flags.contains(.option)) {
+        let defaultVault = config.vault(named: nil)
+        switch StatusClick.action(rightButton: right, control: flags.contains(.control), option: flags.contains(.option),
+                                  setting: config.iconClick, hasDefault: defaultVault != nil) {
         case .menu: showMenu()
         case .lockAll: lockAll() // ⌥-click: clean, asks before forcing
+        case .toggleDefault:
+            if vaultPanel.closesOnThisClick { return vaultPanel.close() } // opened from the menu: this click only puts it away
+            if let defaultVault { perform(.toggle, on: defaultVault, reason: "user") }
         case .panel:
             if passwordPanel.isVisible { return passwordPanel.makeKeyAndOrderFront(nil) } // asking already: bring it back
             if let button = statusItem?.button { vaultPanel.toggle(under: button) }
@@ -422,6 +428,10 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
                 item.tag = tag // index into feedbackAnswers
                 menu.addItem(item)
             }
+            menu.addItem(.separator())
+        }
+        if config.iconClick == .defaultVault, !vaultPanel.isOpen { // the click does something else, so the panel's way in is here
+            menu.addItem(menuItem("Show Panel", #selector(showPanel)))
             menu.addItem(.separator())
         }
         for vault in config.vaults {
@@ -501,6 +511,11 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         menu.addItem(.separator())
         menu.addItem(menuItem("Quit VaultBar", #selector(NSApplication.terminate(_:)), key: "q", target: NSApp))
         return menu
+    }
+
+    /// On the next turn: the status menu has finished closing then.
+    @objc private func showPanel() {
+        DispatchQueue.main.async { if let button = self.statusItem?.button { self.vaultPanel.open(under: button) } }
     }
 
     @objc func checkForUpdates() { vaultPanel.close(); Updates.check() }
@@ -1157,6 +1172,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
             "panicForces": String(c.panicForces),
             "launchAtLogin": String(c.launchAtLogin),
             "openAfterUnlock": String(c.openAfterUnlock),
+            "iconClick": c.iconClick.rawValue,
             "raycastScripts": String(c.raycastScriptsDir != nil),
             "readOnlyVaults": UsageData.bucket(c.vaults.filter(\.isReadOnly).count),
             "hiddenVaults": UsageData.bucket(c.vaults.filter(\.isHidden).count),

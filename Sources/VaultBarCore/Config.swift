@@ -34,6 +34,11 @@ public struct AutoLock: Codable, Equatable, Sendable {
     public var idleMinutes: Int
 }
 
+/// What a plain click on the menu bar icon does: opens the panel, or unlocks or locks the default vault.
+public enum IconClick: String, Codable, Sendable {
+    case panel, defaultVault
+}
+
 /// `~/.config/vaultbar/vaults.json`. Holds no secrets, ever.
 public struct Config: Codable, Equatable, Sendable {
     public var defaultVault: String?
@@ -48,6 +53,7 @@ public struct Config: Codable, Equatable, Sendable {
     public var panicHotkey = PanicHotkey.default.id
     /// The panic hotkey force-locks busy vaults instead of asking.
     public var panicForces = true
+    public var iconClick = IconClick.panel
 
     /// `~/.config/vaultbar/vaults.json`, or `<VBConfigDirectory>/vaults.json` when the app bundle's Info.plist sets
     /// that key (the launchd test build keeps its config in a scratch folder).
@@ -144,5 +150,6 @@ extension Config {
         openAfterUnlock = try container.decodeIfPresent(Bool.self, forKey: .openAfterUnlock) ?? false
         panicHotkey = try container.decodeIfPresent(String.self, forKey: .panicHotkey) ?? PanicHotkey.default.id
         panicForces = try container.decodeIfPresent(Bool.self, forKey: .panicForces) ?? true
+        iconClick = try container.decodeIfPresent(String.self, forKey: .iconClick).flatMap(IconClick.init) ?? .panel
     }
 }

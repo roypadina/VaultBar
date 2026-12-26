@@ -93,9 +93,12 @@ final class UsageDataTests: XCTestCase {
         XCTAssertEqual(Set(report.keys), ["app", "install", "day", "version", "build", "os", "arch", "lang",
                                           "installAge", "settings", "counts", "otherApps"])
         XCTAssertEqual(Set(settings.keys), ["vaults", "autoLockSleep", "autoLockScreen", "autoLockIdle", "panicHotkey", "panicForces",
-                                            "launchAtLogin", "openAfterUnlock", "raycastScripts", "readOnlyVaults", "hiddenVaults",
+                                            "launchAtLogin", "openAfterUnlock", "iconClick", "raycastScripts", "readOnlyVaults", "hiddenVaults",
                                             "privateMountFolders", "panicPreset", "defaultVault"])
         XCTAssertEqual(settings["vaults"], "1-2")
+        XCTAssertEqual(settings["iconClick"], "panel")
+        config.iconClick = .defaultVault
+        XCTAssertEqual(AppController(preview: config).usageSettings()["iconClick"], "defaultVault") // ≤ 16 characters: the relay's limit
         XCTAssertEqual(settings["autoLockIdle"], "default")
         XCTAssertEqual(settings["raycastScripts"], "true")
         XCTAssertEqual(report["installAge"] as? String, "8-30")

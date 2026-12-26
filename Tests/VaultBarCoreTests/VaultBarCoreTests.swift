@@ -51,6 +51,25 @@ struct VaultBarCoreTests {
         #expect(sample.raycastDirectory?.path == NSString(string: "~/Scripts/Raycast").expandingTildeInPath)
     }
 
+    @Test("what a click on the icon does: the panel unless chosen, an unknown value is the panel, and it is saved")
+    func iconClick() throws {
+        func load(_ extra: String) throws -> Config {
+            try JSONDecoder().decode(Config.self, from: Data("""
+                {"launchAtLogin": true, "autoLock": {"onSleep": true, "onScreenLock": true, "idleMinutes": 5}, "vaults": []\(extra)}
+                """.utf8))
+        }
+        #expect(try load("").iconClick == .panel)
+        #expect(try load(#", "iconClick": "sideways""#).iconClick == .panel)
+        var config = try load(#", "iconClick": "defaultVault""#)
+        #expect(config.iconClick == .defaultVault)
+        let url = try tempDir().appendingPathComponent("vaults.json")
+        try config.save(to: url)
+        #expect(try Config.load(from: url)?.iconClick == .defaultVault)
+        config.iconClick = .panel
+        try config.save(to: url)
+        #expect(try Config.load(from: url)?.iconClick == .panel)
+    }
+
     @Test("validation and default-vault lookup")
     func validation() {
         var config = sample
@@ -354,12 +373,19 @@ struct VaultBarCoreTests {
         #expect(LaunchdJob.runningPID(launchctlPrint: nil) == nil)
     }
 
-    @Test("menu bar clicks: left opens the panel, right or Control-click opens the menu, ⌥-click locks all")
+    @Test("menu bar clicks: left opens the panel or toggles the default vault, right or Control-click opens the menu, ⌥-click locks all")
     func statusClicks() {
-        func click(right: Bool = false, control: Bool = false, option: Bool = false) -> StatusClick {
-            StatusClick.action(rightButton: right, control: control, option: option)
+        func click(right: Bool = false, control: Bool = false, option: Bool = false, _ setting: IconClick = .panel,
+                   hasDefault: Bool = true) -> StatusClick {
+            StatusClick.action(rightButton: right, control: control, option: option, setting: setting, hasDefault: hasDefault)
         }
         #expect(click() == .panel)
+        #expect(click(hasDefault: false) == .panel)
+        #expect(click(.defaultVault) == .toggleDefault)
+        #expect(click(.defaultVault, hasDefault: false) == .menu)
+        #expect(click(right: true, .defaultVault) == .menu)
+        #expect(click(control: true, .defaultVault) == .menu)
+        #expect(click(option: true, .defaultVault) == .lockAll)
         #expect(click(right: true) == .menu)
         #expect(click(control: true) == .menu)            // Control-click = right-click
         #expect(click(control: true, option: true) == .menu)

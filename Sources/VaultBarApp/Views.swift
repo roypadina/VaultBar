@@ -53,6 +53,11 @@ struct SettingsView: View {
                 Text("Forcing a busy vault can lose unsaved changes in open apps. ⌥-click the menu bar icon to lock all without forcing.").foregroundStyle(.secondary)
             }
             Section {
+                Picker("Clicking the icon", selection: controller.binding(\.iconClick)) {
+                    Text("Opens the panel").tag(IconClick.panel)
+                    Text("Unlocks or locks the default vault").tag(IconClick.defaultVault)
+                }
+                .help("A right-click or Control-click always opens the menu")
                 Toggle("Launch at login", isOn: controller.binding(\.launchAtLogin))
                 if let problem = controller.loginAgentProblem {
                     ProblemLabel("Launch at login isn't set up, so auto-lock stops after a restart. \(problem)")
@@ -165,7 +170,7 @@ private struct VaultRow: View {
                 Image(systemName: isDefault ? "star.fill" : "star")
             }
             .buttonStyle(.borderless)
-            .help(isDefault ? "Default vault (↩ in the panel, and what a link without a name opens)" : "Make default")
+            .help(isDefault ? "Default vault: ↩ in the panel and links without a name use it, and a click on the icon if you choose that below" : "Make default")
             .accessibilityLabel(isDefault ? "\(vault.name) is the default vault" : "Make \(vault.name) the default vault")
             VStack(alignment: .leading, spacing: 6) {
                 HStack {

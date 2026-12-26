@@ -77,6 +77,8 @@ Comparison from each project's public docs at the time of writing; check their s
 - **One panel** — click the menu bar icon: a card per vault with its state and its buttons (Unlock… and **Unlock & Open…**,
   or Lock and **Open in Finder**), Lock All, Pause Auto-Lock, History and Settings. Return presses the default vault's button,
   the arrow keys pick another vault, ⌘O opens it.
+- **Or one click** — **Settings → Clicking the icon → Unlocks or locks the default vault**: no panel in between. The menu then has
+  **Show Panel**.
 - **The menu** — right-click (or Control-click) the icon, or press ⋯ in the panel, for every command, with New Vault…, Add
   Existing Vault…, the Guide and Quit.
 - **Welcome window** on first launch (once, also after an update): where the icon lives, that the password is never
@@ -183,6 +185,7 @@ read-only by default). ⌥-click the menu bar icon to lock everything. The menu 
   "launchAtLogin": true,
   "raycastScriptsDir": "~/Raycast",
   "openAfterUnlock": false,
+  "iconClick": "panel",
   "panicHotkey": "ctrl-opt-cmd-L",
   "panicForces": true,
   "vaults": [
@@ -196,6 +199,7 @@ read-only by default). ⌥-click the menu bar icon to lock everything. The menu 
 - `idleMinutes: 0` turns idle locking off. `raycastScriptsDir` is optional (no scripts without it).
 - `openAfterUnlock: true` opens the vault in Finder after every unlock: Unlock… in the panel and the menu,
   `vaultbar://unlock` and the Raycast Unlock script. Default `false`.
+- `iconClick`: what a click on the menu bar icon does, `panel` (default) or `defaultVault` (unlocks or locks it).
 - Per vault, all optional: `mountPoint` (a private mount folder; without it macOS uses `/Volumes/<volume>`), `hidden`
   (`-nobrowse`), `readOnly` (the default unlock mode).
 - `panicHotkey`: `ctrl-opt-cmd-L` (default), `ctrl-opt-cmd-K`, `ctrl-shift-cmd-L`, `opt-shift-cmd-L` or `off`.
@@ -348,7 +352,7 @@ Tipped on [Ko-fi](https://ko-fi.com/roypadina)? Add your Ko-fi name to the reque
 - a random ID made on your Mac (not tied to you, your Mac or your Apple ID), the day, the app version and build, the macOS major version (for example 27), Apple Silicon or Intel, and your language;
 - how long ago VaultBar was installed, in ranges (0, 1, 2–7, 8–30, 31–90, 91+ days);
 - which of my other apps are installed on this Mac: only their names, checked against a fixed list of my apps (for example MeetAlert or PullPing);
-- which settings are on: booleans, choices and count ranges (0, 1–2, 3–5, 6–10, 11+), such as how many vaults you have, which auto-lock triggers are on, whether the idle time is the default, whether the panic hotkey is on (and which of the 4 presets, by number), whether a default vault is set and whether Raycast scripts are written ([the full list](Sources/VaultBarApp/AppController.swift), `usageSettings()`);
+- which settings are on: booleans, choices and count ranges (0, 1–2, 3–5, 6–10, 11+), such as how many vaults you have, which auto-lock triggers are on, whether the idle time is the default, whether the panic hotkey is on (and which of the 4 presets, by number), whether a default vault is set, what a click on the icon does and whether Raycast scripts are written ([the full list](Sources/VaultBarApp/AppController.swift), `usageSettings()`);
 - how VaultBar was installed (Homebrew, downloaded into Applications, or elsewhere; found from Homebrew's folder names and links, no file is read) and its update settings (automatic checks on, off or not asked yet, automatic install on/off, whether you skipped a version);
 - counts since the last report: launches, launches after a run that did not quit normally (a crash, force quit or power loss), Settings, the Guide and What's New opened by you, vaults unlocked, locks by you, auto-locks (sleep, screen lock, idle), panic-hotkey locks, and which button you chose on the feedback and Ko-fi cards.
 

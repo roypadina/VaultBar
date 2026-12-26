@@ -97,5 +97,13 @@ final class VaultPanelTests: XCTestCase {
         }
     }
 
+    /// When a click on the icon unlocks or locks the default vault, the panel's way in is the menu.
+    func test_menuShowsThePanelOnlyWhenTheClickDoesNot() {
+        var config = config([personal], default: "Personal")
+        XCTAssertFalse(AppController(preview: config).makeMenu().items.contains { $0.title == "Show Panel" })
+        config.iconClick = .defaultVault
+        XCTAssertEqual(AppController(preview: config).makeMenu().items.first?.title, "Show Panel")
+    }
+
     func test_accentIsReadable() { XCTAssertEqual(Theme.look.contrastProblems(), []) }
 }

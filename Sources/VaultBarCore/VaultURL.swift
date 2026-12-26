@@ -69,12 +69,16 @@ public enum VaultURL {
 
 /// What a click on the menu bar icon does.
 public enum StatusClick: Equatable, Sendable {
-    case panel, menu, lockAll
+    case panel, toggleDefault, menu, lockAll
 
-    /// Right-click or Control-click: the menu. ⌥-click: Lock All. A plain click opens the panel of vaults.
-    public static func action(rightButton: Bool, control: Bool, option: Bool) -> StatusClick {
+    /// Right-click or Control-click: the menu. ⌥-click: Lock All. A plain click does what `setting` says: it opens the
+    /// panel of vaults, or toggles the default vault (the menu when there is none).
+    public static func action(rightButton: Bool, control: Bool, option: Bool, setting: IconClick, hasDefault: Bool) -> StatusClick {
         if rightButton || control { return .menu }
         if option { return .lockAll }
-        return .panel
+        switch setting {
+        case .panel: return .panel
+        case .defaultVault: return hasDefault ? .toggleDefault : .menu
+        }
     }
 }
