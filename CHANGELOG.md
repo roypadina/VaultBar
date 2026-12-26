@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A new look, shared with the author's other menu-bar apps: soft colours in light and dark, rounded type, clear buttons. The unlock window, New Vault, Change Password, History, Welcome and About match. How passwords are asked for and handled did not change.
 - Settings has the same new look, with the same settings, words and defaults, and the window can be made taller. All windows now use the current macOS controls.
 
+### Fixed
+- The Guide and What's New windows use the app's own colours again, and the example text in the feedback form's title field is light again.
+
 ## [0.7.1] - 2026-12-22
 
 ### Changed
