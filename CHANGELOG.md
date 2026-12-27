@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Settings has the same new look, with the same settings, words and defaults, and the window can be made taller. All windows now use the current macOS controls.
 
 ### Fixed
+- Locking again while a lock is running (a double click, Lock All or the panic hotkey twice) no longer says "Couldn't lock" about a vault that did lock or asks the busy question twice, and the panic hotkey now works while that question is open.
 - The Guide and What's New windows use the app's own colours again, and the example text in the feedback form's title field is light again.
 
 ## [0.7.1] - 2026-12-22

@@ -25,6 +25,11 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     private var statusItem: NSStatusItem?
     private var prompting = false
     private var pendingForce = Set<String>()
+    /// Vaults with a user's lock, or a panic, in progress: only a repeat that asks for nothing new is dropped.
+    private var locking = Set<String>()
+    private var panicking = Set<String>()
+    /// Panics per vault so far: a lock that a panic has overtaken stands down.
+    private var panics: [String: Int] = [:]
     private(set) var pause = AutoLockPause() { willSet { if newValue.until != pause.until { objectWillChange.send() } } }
     private var screenLocked = false
     /// attach / detach / create calls still running (see `background`)
@@ -563,22 +568,37 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     /// Global hotkey: lock every vault now; busy ones are forced unless "Panic hotkey forces" is off.
     func panicLock() {
         panicAt = Date()
-        guard config.panicForces else {
-            refresh()
-            for vault in config.vaults { lock(vault, reason: "panic hotkey", onBusy: .ask) }
-            return
-        }
         refresh()
         for vault in config.vaults {
-            guard let mountPoint = mountPoint(vault) else { continue }
+            guard config.panicForces else {
+                lock(vault, reason: "panic hotkey", onBusy: .ask, panic: true)
+                continue
+            }
+            guard let mountPoint = mountPoint(vault), startPanic(vault) else { continue }
             Task {
-                let result = await background { HDIUtil.detach(mountPoint, force: true) }
+                defer { panicking.remove(vault.name) }
+                var result = await background { HDIUtil.detach(mountPoint, force: true) }
                 refresh()
-                if result.ok { locked(vault, at: mountPoint, reason: "panic hotkey", forced: true) }
+                if !result.ok, !isGone(vault) { // the lock this panic took over may still be ejecting it
+                    try? await Task.sleep(for: .seconds(1))
+                    result = await background { HDIUtil.detach(mountPoint, force: true) }
+                    refresh()
+                }
+                if result.ok || isGone(vault) { locked(vault, at: mountPoint, reason: "panic hotkey", forced: true) }
                 else { lockFailed(vault, reason: "panic hotkey", notify: true) }
             }
         }
     }
+
+    /// False when a panic is already locking this vault.
+    private func startPanic(_ vault: Vault) -> Bool {
+        guard panicking.insert(vault.name).inserted else { return false }
+        panics[vault.name, default: 0] += 1
+        return true
+    }
+
+    /// Not mounted, as told by `hdiutil info`: when it can't tell, the vault doesn't count as locked.
+    private func isGone(_ vault: Vault) -> Bool { HDIUtil.mountedIfKnown().map { $0.mountPoint(of: vault) == nil } ?? false }
 
     // MARK: URL scheme
 
@@ -695,13 +715,27 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
 
     func record(_ text: String) { history.add(text) }
 
-    /// Clean detach. Busy: ask (user action) or force after a grace period (auto-lock).
-    private func lock(_ vault: Vault, reason: String, onBusy: OnBusy) {
+    /// Clean detach. Busy: ask (user action) or force after a grace period (auto-lock). A second user lock of a vault
+    /// that is being locked is dropped; screen lock and idle locks never are.
+    private func lock(_ vault: Vault, reason: String, onBusy: OnBusy, panic: Bool = false) {
         guard let mountPoint = mountPoint(vault) else { return }
         if case .forceAfter = onBusy, pendingForce.contains(vault.name) { return }
+        let asks = if case .ask = onBusy { true } else { false }
+        if panic {
+            guard startPanic(vault) else { return }
+        } else if asks {
+            guard !panicking.contains(vault.name), locking.insert(vault.name).inserted else { return }
+        }
+        let panicsBefore = panics[vault.name, default: 0]
         Task {
+            defer { if panic { panicking.remove(vault.name) } else if asks { locking.remove(vault.name) } }
             let result = await background { HDIUtil.detach(mountPoint, force: false) }
             refresh()
+            // A panic since this lock began owns the outcome, unless that panic has already failed.
+            @MainActor func overtaken() -> Bool {
+                panics[vault.name, default: 0] != panicsBefore && (result.ok || panicking.contains(vault.name) || isGone(vault))
+            }
+            if overtaken() { return }
             let automatic = if case .forceAfter = onBusy { true } else { false }
             if result.ok {
                 locked(vault, at: mountPoint, reason: reason, forced: false, notify: automatic)
@@ -710,13 +744,19 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
             }
             guard result.isBusy else {
                 lockFailed(vault, reason: reason, notify: automatic)
-                if !automatic { alert("Couldn't lock \(vault.name)", result.output) }
+                if !automatic { fromRunLoop { self.alert("Couldn't lock \(vault.name)", result.output) } }
                 return
             }
             switch onBusy {
             case .ask:
-                if confirm("Vault busy — force lock?",
-                           "\(vault.name) is in use. Unsaved changes in open apps may be lost.", "Force Lock") {
+                let force = await withCheckedContinuation { answer in
+                    fromRunLoop {
+                        answer.resume(returning: self.confirm("Vault busy — force lock?",
+                            "\(vault.name) is in use. Unsaved changes in open apps may be lost.", "Force Lock"))
+                    }
+                }
+                // Force Lock stands unless a forcing panic has the vault or it is already locked.
+                if force, !(config.panicForces && overtaken()), !isGone(vault) {
                     await forceLock(vault, mountPoint, reason: reason, notify: false)
                 }
             case .forceAfter(let delay, let trigger):
@@ -741,6 +781,13 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
                 if self.mountPoint(vault) != nil { await forceLock(vault, mountPoint, reason: reason, notify: true) }
             }
         }
+    }
+
+    /// A lock's dialogs are opened by the run loop, not inside its task: a modal dialog in a task holds up every other
+    /// task, the panic hotkey's included, until it is answered.
+    private func fromRunLoop(_ dialog: @escaping @MainActor @Sendable () -> Void) {
+        RunLoop.main.perform(inModes: [.default]) { MainActor.assumeIsolated(dialog) }
+        CFRunLoopWakeUp(CFRunLoopGetMain()) // the block alone doesn't wake an idle run loop
     }
 
     private func forceLock(_ vault: Vault, _ mountPoint: String, reason: String, notify: Bool) async {
@@ -832,7 +879,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         pauseAutoLock(minutes: 15)
     }
 
-    private func autoLock(_ trigger: AutoLockTrigger, reason: String, forceAfter delay: TimeInterval) {
+    func autoLock(_ trigger: AutoLockTrigger, reason: String, forceAfter delay: TimeInterval) {
         supportPromptTask?.cancel() // screen lock or idle: the user isn't there
         refresh()
         for vault in config.vaults { lock(vault, reason: reason, onBusy: .forceAfter(delay, trigger)) }
