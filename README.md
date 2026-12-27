@@ -77,6 +77,8 @@ Comparison from each project's public docs at the time of writing; check their s
 - **One panel** — click the menu bar icon: a card per vault with its state and its buttons (Unlock… and **Unlock & Open…**,
   or Lock and **Open in Finder**), Lock All, Pause Auto-Lock, History and Settings. Return presses the default vault's button,
   the arrow keys pick another vault, ⌘O opens it.
+- **Missing vaults** — a vault whose file isn't where VaultBar expects it (moved, deleted, or its disk or cloud folder is away)
+  says **Missing** and where the file should be, instead of asking for the password. It comes back by itself once the file is there.
 - **Or one click** — **Settings → Clicking the icon → Unlocks or locks the default vault**: no panel in between. The menu then has
   **Show Panel**.
 - **The menu** — right-click (or Control-click) the icon, or press ⋯ in the panel, for every command, with New Vault…, Add
@@ -130,7 +132,7 @@ Comparison from each project's public docs at the time of writing; check their s
 
 Menu bar icon: a monochrome notebook with a closed padlock when everything is locked; an **amber open padlock** as
 soon as any vault is unlocked (however it was mounted: VaultBar, Finder, Terminal); an **orange warning badge** while
-auto-lock is paused.
+auto-lock is paused; an **orange question mark** when a vault's file is missing and nothing is unlocked or paused.
 
 ## Install
 
@@ -242,8 +244,9 @@ vaultbar unlock [<vault>] [--readonly] [--wait <seconds>]
 vaultbar open [<vault>]
 ```
 
-No `<vault>` means the default vault. `status` and `path` only read; `lock`, `unlock` and `open` send the matching
-`vaultbar://` link, which also starts VaultBar if it isn't running. **`unlock` never takes a password** (not from
+No `<vault>` means the default vault. `status` and `path` only read (`status` says `missing` when a vault's file
+is gone, `--json` adds `"missing": true`); `lock`, `unlock` and `open` send the matching
+`vaultbar://` link, which also starts VaultBar if it isn't running (`lock <vault>` doesn't, if that vault is already locked). **`unlock` never takes a password** (not from
 arguments, the environment or stdin): it opens the same popup, and a person types it. `--wait` waits until the vault
 is unlocked (then prints its path) or locked.
 
