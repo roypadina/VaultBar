@@ -23,13 +23,22 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     /// Why the login agent couldn't be installed (nil: fine); shown under the Settings toggle.
     @Published private(set) var loginAgentProblem: String?
     private var statusItem: NSStatusItem?
-    private var prompting = false
+    /// An unlock from the request to the answer of `hdiutil attach`: the prompt is up, or the password is on its way.
+    @MainActor private final class PendingUnlock {
+        let vault: Vault
+        var attaching = false
+        /// The lock asked for after the password was sent: the vault is locked again as soon as it opens.
+        var stoppedBy: String?
+        init(_ vault: Vault) { self.vault = vault }
+    }
+    private var pendingUnlock: PendingUnlock?
+    private var prompting: Bool { pendingUnlock != nil }
     private var pendingForce = Set<String>()
-    /// Vaults with a user's lock, or a panic, in progress: only a repeat that asks for nothing new is dropped.
+    /// Vaults with a user's lock, or a forced one (panic), in progress: only a repeat that asks for nothing new is dropped.
     private var locking = Set<String>()
-    private var panicking = Set<String>()
-    /// Panics per vault so far: a lock that a panic has overtaken stands down.
-    private var panics: [String: Int] = [:]
+    private var forcing = Set<String>()
+    /// Forced locks per vault so far (panic, sleep): a clean lock that one has overtaken stands down.
+    private var takeovers: [String: Int] = [:]
     private(set) var pause = AutoLockPause() { willSet { if newValue.until != pause.until { objectWillChange.send() } } }
     private var screenLocked = false
     /// attach / detach / create calls still running (see `background`)
@@ -82,11 +91,11 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
                 try config.save()
             }
         } catch {
-            alert("VaultBar can't read its config", "\(Config.url.path)\n\n\(error.localizedDescription)\n\nFix or delete the file, then reopen VaultBar.")
+            alertNow("VaultBar can't read its config", "\(Config.url.path)\n\n\(error.localizedDescription)\n\nFix or delete the file, then reopen VaultBar.")
             exit(0) // not 1: the LaunchAgent would restart straight into the same alert
         }
         if let problem = config.validate() {
-            alert("VaultBar config is invalid", "\(Config.url.path)\n\n\(problem)")
+            alertNow("VaultBar config is invalid", "\(Config.url.path)\n\n\(problem)")
             exit(0)
         }
     }
@@ -561,6 +570,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
 
     @objc private func lockAll() {
         vaultPanel.close()
+        stopUnlock(by: "lock all")
         refresh()
         for vault in config.vaults { lock(vault, reason: "lock all", onBusy: .ask) }
     }
@@ -568,33 +578,55 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     /// Global hotkey: lock every vault now; busy ones are forced unless "Panic hotkey forces" is off.
     func panicLock() {
         panicAt = Date()
+        stopUnlock(by: "panic hotkey")
         refresh()
         for vault in config.vaults {
             guard config.panicForces else {
                 lock(vault, reason: "panic hotkey", onBusy: .ask, panic: true)
                 continue
             }
-            guard let mountPoint = mountPoint(vault), startPanic(vault) else { continue }
-            Task {
-                defer { panicking.remove(vault.name) }
-                var result = await background { HDIUtil.detach(mountPoint, force: true) }
+            if let mountPoint = mountPoint(vault) { forceNow(vault, mountPoint, reason: "panic hotkey") }
+        }
+    }
+
+    /// Force-detaches now, taking over a clean lock that is running; nothing if the vault is already being forced.
+    private func forceNow(_ vault: Vault, _ mountPoint: String, reason: String, note: String? = nil) {
+        guard startForced(vault) else { return }
+        Task {
+            defer { forcing.remove(vault.name) }
+            var result = await background { HDIUtil.detach(mountPoint, force: true) }
+            refresh()
+            if !result.ok, !isGone(vault) { // the lock this one took over may still be ejecting it
+                try? await Task.sleep(for: .seconds(1))
+                result = await background { HDIUtil.detach(mountPoint, force: true) }
                 refresh()
-                if !result.ok, !isGone(vault) { // the lock this panic took over may still be ejecting it
-                    try? await Task.sleep(for: .seconds(1))
-                    result = await background { HDIUtil.detach(mountPoint, force: true) }
-                    refresh()
-                }
-                if result.ok || isGone(vault) { locked(vault, at: mountPoint, reason: "panic hotkey", forced: true) }
-                else { lockFailed(vault, reason: "panic hotkey", notify: true) }
+            }
+            if result.ok || isGone(vault) {
+                locked(vault, at: mountPoint, reason: reason, forced: true)
+                if let note { record(note) }
+            } else {
+                lockFailed(vault, reason: reason, notify: true)
             }
         }
     }
 
-    /// False when a panic is already locking this vault.
-    private func startPanic(_ vault: Vault) -> Bool {
-        guard panicking.insert(vault.name).inserted else { return false }
-        panics[vault.name, default: 0] += 1
+    /// False when the vault is already being forced.
+    private func startForced(_ vault: Vault) -> Bool {
+        guard forcing.insert(vault.name).inserted else { return false }
+        takeovers[vault.name, default: 0] += 1
         return true
+    }
+
+    /// A lock asked for while a vault is being unlocked wins over the unlock. `name` nil: whichever vault it is.
+    private func stopUnlock(_ name: String? = nil, by reason: String) {
+        guard let unlock = pendingUnlock, name == nil || name == unlock.vault.name else { return }
+        if unlock.attaching {
+            unlock.stoppedBy = reason
+        } else { // no password sent yet: close the prompt, nothing opens
+            pendingUnlock = nil
+            passwordPanel.cancelOperation(nil)
+            record("Unlock of \(unlock.vault.name) cancelled: \(reason)")
+        }
     }
 
     /// Not mounted, as told by `hdiutil info`: when it can't tell, the vault doesn't count as locked.
@@ -619,6 +651,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
 
     /// `readOnly`: a one-off choice (⌥ menu item, `?readonly=`); nil uses the vault's own setting.
     func perform(_ action: VaultAction, on vault: Vault, reason: String, readOnly: Bool? = nil) {
+        if action == .lock { stopUnlock(vault.name, by: "lock") }
         refresh()
         switch action.step(unlocked: mountPoint(vault) != nil, openAfterUnlock: config.openAfterUnlock) {
         case .nothing: break
@@ -638,22 +671,26 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
             if passwordPanel.isVisible { passwordPanel.makeKeyAndOrderFront(nil) } // asked twice: bring it back
             return
         }
-        prompting = true
+        let unlock = PendingUnlock(vault)
+        pendingUnlock = unlock
         // Default run-loop mode: runs after a status menu has finished closing, so it can't take focus back.
         RunLoop.main.perform(inModes: [.default]) {
             MainActor.assumeIsolated {
+                guard self.pendingUnlock === unlock else { return } // locked before the prompt was up
                 self.passwordPanel.ask(vault: vault.name, readOnly: readOnly,
                                        message: error ?? "Enter the vault password.") { secret, chosenReadOnly in
-                    self.attach(vault, secret, thenOpen: thenOpen, readOnly: chosenReadOnly) // a retry keeps it
+                    self.attach(unlock, secret, thenOpen: thenOpen, readOnly: chosenReadOnly) // a retry keeps it
                 }
             }
         }
     }
 
-    private func attach(_ vault: Vault, _ secret: Secret?, thenOpen: Bool, readOnly: Bool) {
+    private func attach(_ unlock: PendingUnlock, _ secret: Secret?, thenOpen: Bool, readOnly: Bool) {
+        let vault = unlock.vault
+        guard pendingUnlock === unlock else { secret?.wipe(); return }
         guard let secret, !secret.isEmpty else {
             secret?.wipe()
-            prompting = false
+            pendingUnlock = nil
             return
         }
         // A private mount folder exists only while the vault is unlocked: created here, removed after lock.
@@ -662,19 +699,31 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         if let folder, let problem = MountFolder.prepare(folder) {
             attaching.remove(vault.name)
             secret.wipe()
-            prompting = false
+            pendingUnlock = nil
             alert("Couldn't unlock \(vault.name)", problem)
             return
         }
         let path = vault.expandedPath, hidden = vault.isHidden
+        unlock.attaching = true
         Task {
             let result = await background {
                 HDIUtil.attach(path, mountPoint: folder, hidden: hidden, readOnly: readOnly, secret: secret)
             }
             secret.wipe()
-            prompting = false
+            pendingUnlock = nil
             attaching.remove(vault.name)
             refresh()
+            if let reason = unlock.stoppedBy { // never opened, locked again at once, no second prompt
+                if result.ok, !isGone(vault) {
+                    let note = "Locked \(vault.name) again: \(reason) came during its unlock"
+                    if let mountPoint = mountPoint(vault) ?? folder { forceNow(vault, mountPoint, reason: reason, note: note) }
+                    else { lockFailed(vault, reason: reason, notify: true) }
+                } else { // it didn't open, or sleep has already locked it
+                    if let folder { MountFolder.remove(folder) }
+                    record("Unlock of \(vault.name) stopped: \(reason) came during its unlock")
+                }
+                return
+            }
             if result.ok {
                 log.notice("unlocked \(vault.name, privacy: .public)\(readOnly ? " read-only" : "", privacy: .public)")
                 record("Unlocked \(vault.name)\(readOnly ? " (read-only)" : "")")
@@ -687,7 +736,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
             }
             if let folder { MountFolder.remove(folder) }
             if result.isAuthError {
-                unlock(vault, thenOpen: thenOpen, readOnly: readOnly, error: "Wrong password. Try again.")
+                self.unlock(vault, thenOpen: thenOpen, readOnly: readOnly, error: "Wrong password. Try again.")
             } else {
                 self.alert("Couldn't unlock \(vault.name)", result.output)
             }
@@ -722,39 +771,41 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         if case .forceAfter = onBusy, pendingForce.contains(vault.name) { return }
         let asks = if case .ask = onBusy { true } else { false }
         if panic {
-            guard startPanic(vault) else { return }
+            guard startForced(vault) else { return }
         } else if asks {
-            guard !panicking.contains(vault.name), locking.insert(vault.name).inserted else { return }
+            guard !forcing.contains(vault.name), locking.insert(vault.name).inserted else { return }
         }
-        let panicsBefore = panics[vault.name, default: 0]
+        let takeoversBefore = takeovers[vault.name, default: 0]
         Task {
-            defer { if panic { panicking.remove(vault.name) } else if asks { locking.remove(vault.name) } }
-            let result = await background { HDIUtil.detach(mountPoint, force: false) }
+            defer { if panic { forcing.remove(vault.name) } else if asks { locking.remove(vault.name) } }
+            var result = await background { HDIUtil.detach(mountPoint, force: false) }
             refresh()
-            // A panic since this lock began owns the outcome, unless that panic has already failed.
+            // Someone else may be ejecting it (a panic that took over, Finder): look again before calling it a failure.
+            if !result.ok, !result.isBusy, !isGone(vault) {
+                try? await Task.sleep(for: .seconds(1))
+                result = await background { HDIUtil.detach(mountPoint, force: false) }
+                refresh()
+            }
+            // A forced lock since this one began owns the outcome, unless it has already failed.
             @MainActor func overtaken() -> Bool {
-                panics[vault.name, default: 0] != panicsBefore && (result.ok || panicking.contains(vault.name) || isGone(vault))
+                takeovers[vault.name, default: 0] != takeoversBefore && (result.ok || forcing.contains(vault.name) || isGone(vault))
             }
             if overtaken() { return }
             let automatic = if case .forceAfter = onBusy { true } else { false }
-            if result.ok {
+            if result.ok || (!result.isBusy && isGone(vault)) {
                 locked(vault, at: mountPoint, reason: reason, forced: false, notify: automatic)
                 if !automatic { userLocked() }
                 return
             }
             guard result.isBusy else {
                 lockFailed(vault, reason: reason, notify: automatic)
-                if !automatic { fromRunLoop { self.alert("Couldn't lock \(vault.name)", result.output) } }
+                if !automatic { alert("Couldn't lock \(vault.name)", result.output) }
                 return
             }
             switch onBusy {
             case .ask:
-                let force = await withCheckedContinuation { answer in
-                    fromRunLoop {
-                        answer.resume(returning: self.confirm("Vault busy — force lock?",
-                            "\(vault.name) is in use. Unsaved changes in open apps may be lost.", "Force Lock"))
-                    }
-                }
+                let force = await ask("Vault busy — force lock?",
+                                      "\(vault.name) is in use. Unsaved changes in open apps may be lost.", "Force Lock")
                 // Force Lock stands unless a forcing panic has the vault or it is already locked.
                 if force, !(config.panicForces && overtaken()), !isGone(vault) {
                     await forceLock(vault, mountPoint, reason: reason, notify: false)
@@ -783,11 +834,18 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         }
     }
 
-    /// A lock's dialogs are opened by the run loop, not inside its task: a modal dialog in a task holds up every other
-    /// task, the panic hotkey's included, until it is answered.
+    /// Dialogs asked for from a task are opened by the run loop instead: a modal dialog inside a task holds up every
+    /// other task, the panic hotkey and the auto-locks included, until it is answered.
     private func fromRunLoop(_ dialog: @escaping @MainActor @Sendable () -> Void) {
         RunLoop.main.perform(inModes: [.default]) { MainActor.assumeIsolated(dialog) }
         CFRunLoopWakeUp(CFRunLoopGetMain()) // the block alone doesn't wake an idle run loop
+    }
+
+    /// `confirm`, for callers inside a task.
+    private func ask(_ title: String, _ text: String, _ ok: String, cancel: String = "Cancel") async -> Bool {
+        await withCheckedContinuation { answer in
+            fromRunLoop { answer.resume(returning: self.confirm(title, text, ok, cancel: cancel)) }
+        }
     }
 
     private func forceLock(_ vault: Vault, _ mountPoint: String, reason: String, notify: Bool) async {
@@ -804,13 +862,20 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     // MARK: Auto-lock
 
     /// Runs synchronously so the detach finishes before the Mac sleeps.
-    private func lockForSleep() {
+    func lockForSleep() {
         supportPromptMakeWay() // the user is leaving: drop a pending try, fade a card on screen (= snooze)
         guard pause.shouldAutoLock(.sleep, settings: config.autoLock) else { return } // ignores the pause
+        stopUnlock(by: "sleep")
         refresh()
         for vault in config.vaults {
             guard let mountPoint = mountPoint(vault) else { continue }
-            if HDIUtil.detach(mountPoint, force: true).ok {
+            takeovers[vault.name, default: 0] += 1 // a clean lock still running stands down
+            var result = HDIUtil.detach(mountPoint, force: true)
+            if !result.ok, !isGone(vault) { // that lock may still be ejecting it
+                Thread.sleep(forTimeInterval: 1)
+                result = HDIUtil.detach(mountPoint, force: true)
+            }
+            if result.ok || isGone(vault) {
                 locked(vault, at: mountPoint, reason: "sleep", forced: true)
             } else {
                 lockFailed(vault, reason: "sleep", notify: true)
@@ -881,6 +946,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
 
     func autoLock(_ trigger: AutoLockTrigger, reason: String, forceAfter delay: TimeInterval) {
         supportPromptTask?.cancel() // screen lock or idle: the user isn't there
+        stopUnlock(by: reason)
         refresh()
         for vault in config.vaults { lock(vault, reason: reason, onBusy: .forceAfter(delay, trigger)) }
     }
@@ -1027,7 +1093,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
             return problem
         }
         let command = "sudo mdutil -i off \"/Volumes/\(volumeName)\""
-        if confirm("\(name) created",
+        if await ask("\(name) created",
                    "Stop Spotlight indexing it once: unlock the vault, then run in Terminal:\n\n\(command)",
                    "Copy Command", cancel: "Done") {
             NSPasteboard.general.clearContents()
@@ -1393,7 +1459,12 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
 
     // MARK: Alerts
 
+    /// Shown on the next run-loop turn, so a caller inside a task holds nothing up.
     func alert(_ title: String, _ text: String) {
+        fromRunLoop { self.alertNow(title, text) }
+    }
+
+    private func alertNow(_ title: String, _ text: String) {
         supportPromptMakeWay()
         NSApp.activate()
         let alert = NSAlert()

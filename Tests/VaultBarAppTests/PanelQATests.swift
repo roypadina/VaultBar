@@ -505,4 +505,163 @@ final class PanelQATests: XCTestCase {
         await until("force-locked") { history(controller).contains("Force-locked Psi (user)") }
         XCTAssertFalse(isMounted(vault))
     }
+
+    // MARK: a lock asked for during an unlock wins
+
+    /// Every way to ask for a lock while a vault is being unlocked.
+    private func lockRequests(_ controller: AppController, _ vault: Vault) -> [(String, () -> Void)] {
+        [("lock all", { controller.perform(NSSelectorFromString("lockAll")) }),
+         ("panic hotkey", { controller.panicLock() }),
+         ("screen lock", { controller.autoLock(.screenLock, reason: "screen lock", forceAfter: 30) }),
+         ("idle", { controller.autoLock(.idle, reason: "idle 15 min", forceAfter: 60) }),
+         ("sleep", { controller.lockForSleep() }),
+         ("lock", { controller.perform(.lock, on: vault, reason: "link") })]
+    }
+
+    private func promptPanel(_ vault: Vault) -> PasswordPanel? {
+        NSApp.windows.compactMap { $0 as? PasswordPanel }.first { $0.title.hasPrefix("Unlock \(vault.name) ") }
+    }
+
+    /// PQ-19: with the password already sent, the vault is locked again as soon as it opens, and never shown in Finder.
+    func test_lockDuringAttachWins() async throws {
+        let vault = try makeVault("Omega")
+        let controller = AppController(preview: config([vault]))
+        for index in 0..<6 {
+            controller.perform(.open, on: vault, reason: "user") // unlock and open
+            guard await type(password, into: vault) else { return }
+            let (name, lock) = lockRequests(controller, vault)[index]
+            lock() // at once: `hdiutil attach` has not even started
+            await wait(5)
+            XCTAssertFalse(isMounted(vault), name)
+            XCTAssertTrue(history(controller).last?.contains("during its unlock") == true, "\(name): \(history(controller).suffix(3))")
+            XCTAssertEqual(opened, [], name)
+        }
+        XCTAssertEqual(dialogs, [])
+        XCTAssertFalse(history(controller).contains { $0.hasPrefix("Unlocked") || $0.hasPrefix("Couldn't") }, "\(history(controller))")
+
+        controller.perform(.unlock, on: vault, reason: "user") // a new unlock works as usual
+        guard await type(password, into: vault) else { return }
+        await until("unlocked") { history(controller).last == "Unlocked Omega" }
+        XCTAssertTrue(isMounted(vault))
+    }
+
+    /// PQ-20: with no password entered yet, the prompt closes, what was typed is gone and nothing opens.
+    func test_lockWithThePromptUpClosesIt() async throws {
+        let vault = try makeVault("Alef")
+        let controller = AppController(preview: config([vault]))
+        for index in 0..<6 {
+            controller.perform(.unlock, on: vault, reason: "user")
+            await wait(0.5)
+            guard let panel = promptPanel(vault) else { return XCTFail("no prompt") }
+            let field = views(NSSecureTextField.self, in: panel.contentView!)[0]
+            field.stringValue = password
+            let (name, lock) = lockRequests(controller, vault)[index]
+            lock()
+            XCTAssertEqual(field.stringValue, "", name)
+            field.stringValue = password // a late Return on the closed prompt
+            _ = field.sendAction(field.action, to: field.target)
+            await wait(3)
+            XCTAssertFalse(isMounted(vault), name)
+        }
+        controller.perform(.unlock, on: vault, reason: "user")
+        controller.perform(NSSelectorFromString("lockAll")) // before the prompt is even up
+        await wait(0.5)
+        if let panel = promptPanel(vault) {
+            let field = views(NSSecureTextField.self, in: panel.contentView!)[0]
+            field.stringValue = password
+            _ = field.sendAction(field.action, to: field.target)
+            await wait(3)
+        }
+        XCTAssertFalse(isMounted(vault))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.expandedMountPoint!))
+    }
+
+    /// PQ-21: a wrong password after a lock request asks no more; a lock of another vault leaves the unlock alone.
+    func test_lockDuringAWrongPasswordAndOfAnotherVault() async throws {
+        let vault = try makeVault("Bet"), other = try makeVault("Gimel")
+        let controller = AppController(preview: config([vault, other]))
+        controller.perform(.unlock, on: vault, reason: "user")
+        guard await type("wrong", into: vault) else { return }
+        controller.perform(NSSelectorFromString("lockAll"))
+        await wait(3)
+        XCTAssertTrue(history(controller).last?.contains("during its unlock") == true, "\(history(controller))")
+        _ = await type(password, into: vault) // the closed prompt takes nothing
+        await wait(3)
+        XCTAssertFalse(isMounted(vault))
+
+        controller.perform(.unlock, on: vault, reason: "user")
+        guard await type(password, into: vault) else { return }
+        controller.perform(.lock, on: other, reason: "link")
+        await until("unlocked") { history(controller).last == "Unlocked Bet" }
+        XCTAssertTrue(isMounted(vault))
+    }
+
+    /// PQ-22: sleep during a running lock reports one lock and no failure.
+    func test_sleepDuringALock() async throws {
+        let vault = try makeVault("Dalet")
+        try mount(vault)
+        let controller = AppController(preview: config([vault]))
+        controller.perform(.lock, on: vault, reason: "user")
+        controller.lockForSleep()
+        await wait(4)
+        XCTAssertEqual(history(controller), ["Force-locked Dalet (sleep)"])
+        XCTAssertEqual(dialogs, [])
+    }
+
+    // MARK: an open alert holds nothing up
+
+    /// Whether a task (as the panic hotkey and the auto-locks start) runs while the dialog is up.
+    private func tasksRunWhileAsking() -> () -> Bool {
+        var ran = false, ranBeforeTheAnswer = false
+        whileAsking = {
+            Task { @MainActor in ran = true }
+            let end = Date().addingTimeInterval(2)
+            while !ran, Date() < end { RunLoop.current.run(mode: .modalPanel, before: Date().addingTimeInterval(0.1)) }
+            ranBeforeTheAnswer = ran
+        }
+        return { ranBeforeTheAnswer }
+    }
+
+    /// PQ-23: "Couldn't unlock" and the bad-link alerts.
+    func test_alertsHoldNothingUp() async throws {
+        let missing = Vault(name: "He", imagePath: "/private/tmp/vbqa-none/He.sparsebundle",
+                            mountPoint: NSTemporaryDirectory() + "vbqa-mnt-\(UUID().uuidString)", hidden: true)
+        let controller = AppController(preview: config([missing]))
+        var ran = tasksRunWhileAsking()
+        controller.perform(.unlock, on: missing, reason: "user")
+        guard await type(password, into: missing) else { return }
+        await until("the failure") { !dialogs.isEmpty }
+        await wait(3)
+        XCTAssertTrue(ran(), "Couldn't unlock")
+
+        for link in ["vaultbar://nonsense/x", "vaultbar://lock/Nobody"] {
+            dialogs = []
+            ran = tasksRunWhileAsking()
+            controller.application(NSApplication.shared, open: [URL(string: link)!])
+            await until(link) { !dialogs.isEmpty }
+            await wait(3)
+            XCTAssertTrue(ran(), link)
+        }
+    }
+
+    /// PQ-24: `vaultbar lock` reaches the app even when the vault reads as locked: it may be being unlocked.
+    func test_commandLineLockAlwaysAsksTheApp() {
+        var sent: [String] = []
+        let vault = Vault(name: "Vav", imagePath: "/private/tmp/vbqa-none/Vav.sparsebundle")
+        let code = CommandLineTool.run(["lock", "Vav"], config: config([vault])) { sent.append($0); return true }
+        XCTAssertEqual(code, 0)
+        XCTAssertEqual(sent, ["vaultbar://lock/Vav"])
+    }
+
+    /// PQ-25: the vault ejected by someone else while the lock runs (a second detach, Finder) is locked, not a failure.
+    func test_ejectedByAnotherDuringALock() async throws {
+        let vault = try makeVault("Zayin")
+        try mount(vault)
+        let controller = AppController(preview: config([vault]))
+        controller.perform(.lock, on: vault, reason: "user")
+        XCTAssertTrue(HDIUtil.detach(vault.expandedMountPoint!, force: false).ok) // before the lock's own detach starts
+        await wait(4)
+        XCTAssertEqual(history(controller), ["Locked Zayin (user)"])
+        XCTAssertEqual(dialogs, [])
+    }
 }
