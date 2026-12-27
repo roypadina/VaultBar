@@ -64,17 +64,18 @@ public enum CLI {
 }
 
 public extension CLI {
-    /// One line per vault: `Personal (default): unlocked at /Volumes/Personal (read-only)` or `…: locked`.
-    static func statusText(_ config: Config, mounted: [String: Mount]) -> String {
+    /// One line per vault: `Personal (default): unlocked at /Volumes/Personal (read-only)`, `…: locked`, or `…: missing`
+    /// when `isGone` says its file isn't there.
+    static func statusText(_ config: Config, mounted: [String: Mount], isGone: (Vault) -> Bool = { _ in false }) -> String {
         config.vaults.map { vault in
             let mount = mounted.mount(of: vault)
-            let state = mount.map { "unlocked at \($0.path)\($0.readOnly ? " (read-only)" : "")" } ?? "locked"
+            let state = mount.map { "unlocked at \($0.path)\($0.readOnly ? " (read-only)" : "")" } ?? (isGone(vault) ? "missing" : "locked")
             return "\(vault.name)\(vault.name == config.defaultVault ? " (default)" : ""): \(state)"
         }.joined(separator: "\n")
     }
 
-    /// `{"vaults": [{"name", "default", "unlocked", "hidden", "mountPoint"?, "readOnly"?}]}`, keys sorted.
-    static func statusJSON(_ config: Config, mounted: [String: Mount]) -> String {
+    /// `{"vaults": [{"name", "default", "unlocked", "hidden", "mountPoint"?, "readOnly"?, "missing"?}]}`, keys sorted.
+    static func statusJSON(_ config: Config, mounted: [String: Mount], isGone: (Vault) -> Bool = { _ in false }) -> String {
         let vaults: [[String: Any]] = config.vaults.map { vault in
             let mount = mounted.mount(of: vault)
             var entry: [String: Any] = ["name": vault.name, "default": vault.name == config.defaultVault,
@@ -82,6 +83,8 @@ public extension CLI {
             if let mount {
                 entry["mountPoint"] = mount.path
                 entry["readOnly"] = mount.readOnly
+            } else if isGone(vault) {
+                entry["missing"] = true
             }
             return entry
         }

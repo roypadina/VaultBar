@@ -5,9 +5,14 @@ import VaultBarCore
 
 /// The panel's words and order, apart from its view so they can be tested.
 enum VaultPanelText {
-    static func sentence(vaults: Int, unlocked: Int) -> String {
+    static func sentence(vaults: Int, unlocked: Int, missing: Int = 0) -> String {
         if vaults == 0 { return "No vaults yet" }
         if unlocked > 0 { return unlocked == 1 ? "1 vault is unlocked" : "\(unlocked) vaults are unlocked" }
+        if missing > 0 {
+            if vaults == 1 { return "Your vault is missing" }
+            if missing == vaults { return "All vaults are missing" }
+            return missing == 1 ? "1 vault is missing" : "\(missing) vaults are missing"
+        }
         return vaults == 1 ? "Your vault is locked" : "All vaults are locked"
     }
 
@@ -22,7 +27,20 @@ enum VaultPanelText {
         "Auto-lock is paused until \(until.formatted(date: .omitted, time: .shortened))." + (settings.onSleep ? " Sleep still locks." : "")
     }
 
-    static func row(_ vault: Vault, mount: Mount?, isDefault: Bool) -> PDRowContent {
+    /// Why a vault is missing and what to do about it.
+    static func whyMissing(_ vault: Vault) -> String {
+        "The vault file is not at \(vault.imagePath): put it back, or connect the disk or cloud folder it is on."
+    }
+
+    static func row(_ vault: Vault, mount: Mount?, isDefault: Bool, missing: Bool = false) -> PDRowContent {
+        if missing, mount == nil {
+            var row = PDRowContent(vault.name, role: .fix, kind: PDKind("Vault", icon: "questionmark.folder.fill"))
+            row.stateSentence = "Missing"
+            row.pills = [PDPill("Missing", symbol: "questionmark.folder.fill", role: .fix)]
+            if isDefault { row.pills.append(PDPill("Default", symbol: "star.fill", role: .quiet)) }
+            row.spoken = [vault.name, isDefault ? "default vault" : nil, "missing"].compactMap { $0 }.joined(separator: ", ")
+            return row
+        }
         let readOnly = mount?.readOnly ?? vault.isReadOnly
         var row = PDRowContent(vault.name, role: mount != nil ? .turn : .quiet,
                                kind: PDKind("Vault", icon: mount != nil ? "lock.open.fill" : "lock.fill"))
@@ -58,7 +76,7 @@ struct VaultPanelView: View {
     private var anyUnlocked: Bool { vaults.contains { controller.mounted.mount(of: $0) != nil } }
     private var current: String? { cursor ?? controller.config.vault(named: nil)?.name ?? vaults.first?.name }
     /// Header, banner, last line and footer take about 260 pt, a card 108.
-    private var fits: Bool { 260 + CGFloat(vaults.count) * 108 <= room }
+    private var fits: Bool { 260 + CGFloat(vaults.count) * 108 + CGFloat(controller.missing.count) * 40 <= room }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -95,8 +113,10 @@ struct VaultPanelView: View {
 
     private var header: some View {
         let unlocked = vaults.filter { controller.mounted.mount(of: $0) != nil }.count
-        let counts = [PDCount(.turn, unlocked, words: "unlocked"), PDCount(.quiet, vaults.count - unlocked, words: "locked")]
-        return PDHeader(VaultPanelText.sentence(vaults: vaults.count, unlocked: unlocked), counts: counts,
+        let missing = controller.missing.count
+        var counts = [PDCount(.turn, unlocked, words: "unlocked"), PDCount(.quiet, vaults.count - unlocked - missing, words: "locked")]
+        if missing > 0 { counts.append(PDCount(.fix, missing, words: "missing")) }
+        return PDHeader(VaultPanelText.sentence(vaults: vaults.count, unlocked: unlocked, missing: missing), counts: counts,
                         status: PDStatus(VaultPanelText.autoLock(controller.config.autoLock)), scroll: fits ? nil : scroll) {
             Text(verbatim: "VaultBar").font(PDType.heading).foregroundStyle(theme.accent)
         } more: {
@@ -149,10 +169,21 @@ struct VaultPanelView: View {
 
     private func card(_ vault: Vault) -> some View {
         let mount = controller.mounted.mount(of: vault), isCurrent = vault.name == current
+        let gone = mount == nil && controller.missing.contains(vault.name)
         return VStack(alignment: .leading, spacing: 0) {
-            PDListRow(VaultPanelText.row(vault, mount: mount, isDefault: vault.name == controller.config.defaultVault), titleLines: 2)
+            PDListRow(VaultPanelText.row(vault, mount: mount, isDefault: vault.name == controller.config.defaultVault, missing: gone), titleLines: 2)
+            if gone {
+                Text(verbatim: VaultPanelText.whyMissing(vault)).font(PDType.meta).foregroundStyle(theme.secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true).padding(.leading, 50).padding([.trailing, .bottom], PDSpace.inner)
+            }
             HStack(spacing: PDSpace.gap) {
-                if mount != nil {
+                if gone { // nothing to unlock, so no button for Return either
+                    if controller.folder(of: vault) != nil {
+                        Button("Show in Finder") { controller.showFolder(vault) }
+                            .pdButton(tip: "Show the folder its file should be in")
+                            .accessibilityLabel("Show the folder of \(vault.name) in Finder")
+                    }
+                } else if mount != nil {
                     main("Lock", symbol: "lock.fill", .lock, vault, isCurrent: isCurrent, spoken: "Lock \(vault.name)",
                          tip: "Eject it. Opening it again needs the password")
                     open("Open in Finder", vault, isCurrent: isCurrent, spoken: "Open \(vault.name) in Finder", tip: "Show what is in it")

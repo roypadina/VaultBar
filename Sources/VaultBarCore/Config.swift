@@ -20,6 +20,17 @@ public struct Vault: Codable, Equatable, Sendable {
         self.readOnly = readOnly
     }
 
+    /// True only when the file system says there is nothing at the image's path (deleted, moved, or its disk or cloud
+    /// folder is away). A cloud file that isn't downloaded is there, under its name or iCloud's older `.name.icloud`
+    /// placeholder; "not allowed to look" is not gone either.
+    public var imageIsGone: Bool {
+        var info = stat()
+        if stat(expandedPath, &info) == 0 { return false }
+        guard errno == ENOENT || errno == ENOTDIR else { return false }
+        let url = URL(fileURLWithPath: expandedPath)
+        return stat(url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).icloud").path, &info) != 0
+    }
+
     public var expandedPath: String { NSString(string: imagePath).expandingTildeInPath }
     public var expandedMountPoint: String? { mountPoint.map { NSString(string: $0).expandingTildeInPath } }
     // false is stored as a missing key, so configs stay as small as before.

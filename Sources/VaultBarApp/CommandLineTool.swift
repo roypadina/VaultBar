@@ -71,7 +71,8 @@ enum CommandLineTool {
 
     private static func status(_ config: Config, json: Bool) {
         let mounted = HDIUtil.mounted()
-        let text = json ? CLI.statusJSON(config, mounted: mounted) : CLI.statusText(config, mounted: mounted)
+        let text = json ? CLI.statusJSON(config, mounted: mounted, isGone: \.imageIsGone)
+            : CLI.statusText(config, mounted: mounted, isGone: \.imageIsGone)
         if !text.isEmpty { print(text) }
     }
 

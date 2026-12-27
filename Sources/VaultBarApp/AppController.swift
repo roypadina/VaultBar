@@ -36,6 +36,9 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     private var pendingUnlock: PendingUnlock?
     /// How long a quit waits for a vault that is opening.
     var quitWait: TimeInterval = 5
+    var imageIsGone: (Vault) -> Bool = { $0.imageIsGone }
+    /// Vaults that aren't mounted and whose image file isn't there; `refresh` looks again, so one comes back by itself.
+    private(set) var missing: Set<String> = [] { willSet { if newValue != missing { objectWillChange.send() } } }
     /// `hdiutil attach`; tests replace it with one that hangs.
     var attachImage: @Sendable (String, String?, Bool, Bool, Secret) -> ToolResult = {
         HDIUtil.attach($0, mountPoint: $1, hidden: $2, readOnly: $3, secret: $4)
@@ -84,6 +87,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     init(preview: Config, mounted: [String: Mount] = [:], pausedUntil: Date? = nil) {
         super.init()
         config = preview
+        imageIsGone = { _ in false } // made-up paths
         self.mounted = mounted
         if let pausedUntil { pause.start(duration: pausedUntil.timeIntervalSinceNow) }
     }
@@ -384,12 +388,14 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
 
     func refresh() {
         mounted = HDIUtil.mounted()
+        missing = Set(config.vaults.filter { mountPoint($0) == nil && imageIsGone($0) }.map(\.name))
         let anyUnlocked = config.vaults.contains { mountPoint($0) != nil }
         let paused = pause.isActive()
-        let state = (anyUnlocked ? "a vault is unlocked" : "vaults locked") + (paused ? ", auto-lock paused" : "")
-        let image = statusImage(badge: paused ? "menubar-paused" : anyUnlocked ? "menubar-unlocked" : nil)
+        let (badge, state) = Self.iconState(unlocked: anyUnlocked, paused: paused, missing: !missing.isEmpty)
+        let image = statusImage(badge: badge)
             // `swift run` has no bundle resources
-            ?? NSImage(systemSymbolName: (anyUnlocked ? "lock.open" : "lock") + (paused ? ".trianglebadge.exclamationmark" : ".fill"),
+            ?? NSImage(systemSymbolName: badge == "missing" ? "questionmark.folder"
+                        : (anyUnlocked ? "lock.open" : "lock") + (paused ? ".trianglebadge.exclamationmark" : ".fill"),
                        accessibilityDescription: nil)
         image?.accessibilityDescription = "VaultBar: \(state)"
         statusItem?.button?.image = image
@@ -407,15 +413,33 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         }
     }
 
-    /// Locked: the template notebook. Unlocked / paused: the notebook in the menu bar's text colour plus a colour
-    /// badge (amber open padlock / orange warning), so an open vault stands out.
+    /// What the menu bar icon shows: a paused auto-lock or an open vault matters more than a missing one.
+    static func iconState(unlocked: Bool, paused: Bool, missing: Bool) -> (badge: String?, words: String) {
+        let words = unlocked ? "a vault is unlocked" : missing ? "a vault is missing" : "vaults locked"
+        return (paused ? "menubar-paused" : unlocked ? "menubar-unlocked" : missing ? "missing" : nil,
+                words + (paused ? ", auto-lock paused" : ""))
+    }
+
+    /// An orange question mark where the other badges sit.
+    private static func missingBadge(size: NSSize) -> NSImage {
+        NSImage(size: size, flipped: false) { rect in
+            let symbol = NSImage(systemSymbolName: "questionmark.circle.fill", accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(paletteColors: [.white, .systemOrange]))
+            symbol?.draw(in: NSRect(x: rect.maxX - 10, y: rect.minY, width: 10, height: 10))
+            return true
+        }
+    }
+
+    /// Locked: the template notebook. Unlocked / paused / missing: the notebook in the menu bar's text colour plus a
+    /// colour badge (amber open padlock / orange warning / orange question mark), so it stands out.
     private func statusImage(badge: String?) -> NSImage? {
         guard let badge else {
             let locked = NSImage(named: "menubar-locked")
             locked?.isTemplate = true
             return locked
         }
-        guard let notebook = NSImage(named: "menubar-notebook"), let color = NSImage(named: badge) else { return nil }
+        guard let notebook = NSImage(named: "menubar-notebook"),
+              let color = badge == "missing" ? Self.missingBadge(size: notebook.size) : NSImage(named: badge) else { return nil }
         let image = NSImage(size: notebook.size, flipped: false) { rect in
             notebook.draw(in: rect)
             NSColor.labelColor.set() // resolved for the menu bar's current appearance at draw time
@@ -486,16 +510,31 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         }
         for vault in config.vaults {
             let mount = mounted.mount(of: vault)
-            let state = mount.map { $0.readOnly ? "Unlocked (read-only)" : "Unlocked" } ?? "Locked"
+            let gone = missing.contains(vault.name)
+            let state = mount.map { $0.readOnly ? "Unlocked (read-only)" : "Unlocked" } ?? (gone ? "Missing" : "Locked")
             let header = NSMenuItem(
                 title: "\(vault.name)\(vault.name == config.defaultVault ? " (default)" : "") — \(state)",
                 action: nil, keyEquivalent: "")
-            header.image = NSImage(systemSymbolName: mount != nil ? "lock.open.fill" : "lock.fill", accessibilityDescription: nil)
+            header.image = NSImage(systemSymbolName: mount != nil ? "lock.open.fill" : gone ? "questionmark.folder.fill" : "lock.fill",
+                                   accessibilityDescription: nil)
             header.isEnabled = false
             menu.addItem(header)
             if mount != nil {
                 menu.addItem(command("Lock", .lock, vault))
                 menu.addItem(command("Open in Finder", .open, vault))
+            } else if gone { // nothing to unlock: where it should be, and that folder if it is there
+                let path = vault.imagePath
+                let why = NSMenuItem(title: "No file at " + (path.count > 60 ? "\(path.prefix(24))…\(path.suffix(34))" : path),
+                                     action: nil, keyEquivalent: "")
+                why.isEnabled = false
+                why.indentationLevel = 1
+                menu.addItem(why)
+                if folder(of: vault) != nil {
+                    let show = menuItem("Show Its Folder in Finder", #selector(menuShowFolder(_:)))
+                    show.representedObject = vault.name
+                    show.indentationLevel = 1
+                    menu.addItem(show)
+                }
             } else {
                 // ⌥ swaps "Unlock…" for the other mode.
                 menu.addItem(command(vault.isReadOnly ? "Unlock Read-Only…" : "Unlock…", .unlock, vault))
@@ -587,6 +626,30 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         item.keyEquivalentModifierMask = alternate ? .option : []
         item.isAlternate = alternate
         return item
+    }
+
+    @objc private func menuShowFolder(_ sender: NSMenuItem) {
+        if let name = sender.representedObject as? String, let vault = config.vault(named: name) { showFolder(vault) }
+    }
+
+    /// The folder a missing vault's file should be in; nil when that isn't there either.
+    func folder(of vault: Vault) -> URL? {
+        let folder = URL(fileURLWithPath: vault.expandedPath).deletingLastPathComponent()
+        var isFolder: ObjCBool = false
+        return FileManager.default.fileExists(atPath: folder.path, isDirectory: &isFolder) && isFolder.boolValue ? folder : nil
+    }
+
+    func showFolder(_ vault: Vault) {
+        vaultPanel.close()
+        if let folder = folder(of: vault) { NSWorkspace.shared.open(folder) }
+    }
+
+    /// An unlock asked for a vault whose file is gone: say why instead of asking for its password.
+    private func sayMissing(_ vault: Vault) {
+        supportPromptMakeWay()
+        let title = "\(vault.name) is missing", text = VaultPanelText.whyMissing(vault)
+        guard folder(of: vault) != nil else { return alert(title, text) }
+        Task { if await ask(title, text, "Show in Finder", cancel: "OK") { showFolder(vault) } }
     }
 
     @objc private func menuPerform(_ sender: NSMenuItem) {
@@ -693,7 +756,9 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         case .nothing: break
         case .lock: lock(vault, reason: reason, onBusy: .ask)
         case .openInFinder: openInFinder(vault)
-        case .promptUnlock(let thenOpen): unlock(vault, thenOpen: thenOpen, readOnly: readOnly ?? vault.isReadOnly)
+        case .promptUnlock(let thenOpen):
+            if missing.contains(vault.name) { return sayMissing(vault) }
+            unlock(vault, thenOpen: thenOpen, readOnly: readOnly ?? vault.isReadOnly)
         }
     }
 

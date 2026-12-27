@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- A vault whose file is not where VaultBar expects it (moved, deleted, or its disk or cloud folder is away) shows as Missing in the panel, the menu, the icon and `vaultbar status`, with where the file should be, instead of asking for the password.
 - Clicking the menu bar icon opens a panel: a card for each vault with its state and its buttons (Unlock… and Unlock & Open…, or Lock and Open in Finder), when your vaults lock by themselves, the last event, Lock All, Pause Auto-Lock, History and Settings. Return presses the default vault's button, the arrow keys pick another vault, ⌘O opens it.
 - Settings › Clicking the icon: opens the panel (default), or unlocks or locks the default vault with one click, as before. With the second choice the menu has Show Panel. In `vaults.json` it is `iconClick` (`panel` or `defaultVault`). The usage report says which one is chosen.
 

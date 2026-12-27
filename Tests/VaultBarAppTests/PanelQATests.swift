@@ -753,4 +753,143 @@ final class PanelQATests: XCTestCase {
         XCTAssertEqual(dialogs, [])
         await wait(7)
     }
+
+    // MARK: a vault whose file is gone
+
+    private func folder() throws -> String {
+        let path = NSTemporaryDirectory() + "vbqa-gone-\(UUID().uuidString.prefix(8))"
+        try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
+        addTeardownBlock { chmod(path, 0o700); try? FileManager.default.removeItem(atPath: path) }
+        return path
+    }
+
+    /// An invented vault whose image is an empty stand-in file, or nothing at all.
+    private func standIn(_ name: String, in folder: String, there: Bool) -> Vault {
+        let vault = Vault(name: name, imagePath: "\(folder)/\(name).sparsebundle")
+        if there { FileManager.default.createFile(atPath: vault.imagePath, contents: nil) }
+        return vault
+    }
+
+    private func looking(_ config: Config, mounted: [String: Mount] = [:]) -> AppController {
+        let controller = AppController(preview: config, mounted: mounted)
+        controller.imageIsGone = { $0.imageIsGone }
+        return controller
+    }
+
+    /// M-01: gone means the file system says so. Not downloaded, or not allowed to look, is not gone.
+    func test_goneMeansNothingThere() throws {
+        let dir = try folder()
+        XCTAssertFalse(standIn("Here", in: dir, there: true).imageIsGone)
+        XCTAssertTrue(standIn("Nowhere", in: dir, there: false).imageIsGone)
+        XCTAssertTrue(Vault(name: "Disk", imagePath: "/Volumes/vbqa-not-connected/V.sparsebundle").imageIsGone)
+        FileManager.default.createFile(atPath: dir + "/.Cloud.dmg.icloud", contents: nil) // iCloud's placeholder
+        XCTAssertFalse(Vault(name: "Cloud", imagePath: dir + "/Cloud.dmg").imageIsGone)
+        let closed = try folder()
+        let hidden = standIn("Hidden", in: closed, there: true)
+        chmod(closed, 0o000)
+        XCTAssertFalse(hidden.imageIsGone)
+    }
+
+    /// M-02: `vaultbar status` says missing, and keeps every other word.
+    func test_statusSaysMissing() throws {
+        let dir = try folder()
+        let config = config([standIn("Here", in: dir, there: true), standIn("Gone", in: dir, there: false)])
+        XCTAssertEqual(CLI.statusText(config, mounted: [:], isGone: { $0.imageIsGone }), "Here (default): locked\nGone: missing")
+        let json = CLI.statusJSON(config, mounted: [:], isGone: { $0.imageIsGone })
+        XCTAssertEqual(json.components(separatedBy: #""missing" : true"#).count, 2)
+        XCTAssertEqual(json.components(separatedBy: #""unlocked" : false"#).count, 3)
+    }
+
+    /// M-03: it comes back by itself, and an unlocked vault is never missing.
+    func test_missingComesAndGoes() throws {
+        let dir = try folder()
+        let gone = standIn("Gone", in: dir, there: false), open = standIn("Open", in: dir, there: false)
+        let controller = looking(config([gone, open]))
+        controller.refresh()
+        XCTAssertEqual(controller.missing, ["Gone", "Open"])
+        FileManager.default.createFile(atPath: gone.imagePath, contents: nil)
+        controller.refresh()
+        XCTAssertEqual(controller.missing, ["Open"])
+    }
+
+    func test_unlockedVaultIsNeverMissing() throws {
+        let vault = try makeVault("Lamed")
+        try mount(vault)
+        let controller = looking(config([vault]))
+        try FileManager.default.moveItem(atPath: vault.imagePath, toPath: vault.imagePath + ".moved")
+        controller.refresh()
+        XCTAssertEqual(controller.missing, [])
+    }
+
+    /// M-04: the card says Missing, offers no unlock, and Return does nothing.
+    func test_panelOfAMissingVault() async throws {
+        let dir = try folder()
+        let gone = standIn("Gone", in: dir, there: false), here = standIn("Here", in: dir, there: true)
+        XCTAssertEqual(VaultPanelText.row(gone, mount: nil, isDefault: true, missing: true).spoken, "Gone, default vault, missing")
+        XCTAssertEqual(VaultPanelText.sentence(vaults: 1, unlocked: 0, missing: 1), "Your vault is missing")
+        XCTAssertEqual(VaultPanelText.sentence(vaults: 2, unlocked: 0, missing: 1), "1 vault is missing")
+        XCTAssertEqual(VaultPanelText.sentence(vaults: 2, unlocked: 0, missing: 2), "All vaults are missing")
+        XCTAssertEqual(VaultPanelText.sentence(vaults: 2, unlocked: 1, missing: 1), "1 vault is unlocked")
+        let controller = looking(config([gone, here]))
+        controller.refresh()
+        var done: [String] = []
+        let host = NSHostingView(rootView: VaultPanelView(controller: controller) { done.append("\($0.rawValue) \($1.name)") })
+        let window = KeyWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        self.window = window
+        await wait(0.3)
+        XCTAssertNil(buttons()["Unlock Gone"])
+        XCTAssertNil(buttons()["Unlock Gone and open it"])
+        XCTAssertNotNil(buttons()["Unlock Here"])
+        XCTAssertNotNil(buttons()["Show the folder of Gone in Finder"], "\(buttons().keys.sorted())")
+        let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                                     context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)!
+        if !window.performKeyEquivalent(with: event) { window.sendEvent(event) }
+        await wait(0.2)
+        XCTAssertEqual(done, [])
+        _ = buttons()["Show the folder of Gone in Finder"]?.perform(NSSelectorFromString("accessibilityPerformPress"))
+        await wait(0.3)
+        XCTAssertEqual(opened.map(\.path), [dir])
+    }
+
+    /// M-05: the menu says Missing and offers no unlock for it.
+    func test_menuOfAMissingVault() throws {
+        let dir = try folder()
+        let controller = looking(config([standIn("Gone", in: dir, there: false)]))
+        let titles = controller.makeMenu().items.map(\.title)
+        XCTAssertTrue(titles.contains("Gone (default) — Missing"), "\(titles)")
+        XCTAssertFalse(titles.contains { $0.hasPrefix("Unlock") }, "\(titles)")
+        XCTAssertTrue(titles.contains("Show Its Folder in Finder"), "\(titles)")
+        XCTAssertTrue(titles.contains { $0.hasPrefix("No file at ") }, "\(titles)")
+    }
+
+    /// M-06: one click, a link or a script on a missing vault says so and asks for no password.
+    func test_noPasswordForAMissingVault() async throws {
+        let dir = try folder()
+        let vault = standIn("Mem", in: dir, there: false)
+        let controller = looking(config([vault]))
+        for action in [VaultAction.toggle, .unlock, .open] {
+            dialogs = []
+            controller.perform(action, on: vault, reason: "link")
+            await wait(0.5)
+            XCTAssertEqual(dialogs, ["Mem is missing"], action.rawValue)
+            XCTAssertNil(promptPanel(vault), action.rawValue)
+        }
+        reply = .alertFirstButtonReturn // Show in Finder
+        controller.perform(.unlock, on: vault, reason: "link")
+        await wait(0.5)
+        XCTAssertEqual(opened.map(\.path), [dir])
+    }
+
+    /// M-07: the icon marks a missing vault, unless something more urgent is showing.
+    func test_iconState() {
+        XCTAssertEqual(AppController.iconState(unlocked: false, paused: false, missing: true).badge, "missing")
+        XCTAssertEqual(AppController.iconState(unlocked: false, paused: false, missing: true).words, "a vault is missing")
+        XCTAssertEqual(AppController.iconState(unlocked: true, paused: false, missing: true).badge, "menubar-unlocked")
+        XCTAssertEqual(AppController.iconState(unlocked: false, paused: true, missing: true).badge, "menubar-paused")
+        XCTAssertEqual(AppController.iconState(unlocked: false, paused: false, missing: false).words, "vaults locked")
+        XCTAssertNil(AppController.iconState(unlocked: false, paused: false, missing: false).badge)
+        XCTAssertEqual(AppController.iconState(unlocked: true, paused: true, missing: false).words, "a vault is unlocked, auto-lock paused")
+    }
 }
