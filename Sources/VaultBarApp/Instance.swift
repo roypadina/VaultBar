@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// Names derived from the bundle id, so a differently-identified build (the launchd test variant) never shares the
 /// real app's lock, hand-off files or login agent.
@@ -20,4 +20,11 @@ enum Instance {
     static func remove(_ name: String) { try? FileManager.default.removeItem(atPath: path(name)) }
 
     static func isAlive(_ pid: Int32) -> Bool { kill(pid, 0) == 0 || errno == EPERM }
+
+    /// Whether another copy, the menu bar app, is up (this process may be the command line).
+    static func isAppRunning() -> Bool {
+        NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).contains {
+            $0.processIdentifier != getpid() && !$0.isTerminated && isAlive($0.processIdentifier)
+        }
+    }
 }

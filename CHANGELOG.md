@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Settings has the same new look, with the same settings, words and defaults, and the window can be made taller. All windows now use the current macOS controls.
 
 ### Fixed
-- A lock that comes while a vault is being unlocked now wins: Lock All, the panic hotkey, screen lock, sleep, idle or Lock on that vault close the password prompt, or lock the vault again as soon as it opens, without showing it in Finder. `vaultbar lock` asks the app even when the vault still reads as locked.
+- A lock that comes while a vault is being unlocked now wins: Lock All, the panic hotkey, screen lock, sleep, idle, Lock on that vault or quitting VaultBar close the password prompt, or lock the vault again as soon as it opens, without showing it in Finder. `vaultbar lock` asks a running app even when the vault still reads as locked.
 - An open "Couldn't unlock" or bad-link message no longer holds up the panic hotkey and auto-lock, and sleep during a running lock no longer says "Couldn't lock" about a vault it locked.
 - Locking again while a lock is running (a double click, Lock All or the panic hotkey twice) no longer says "Couldn't lock" about a vault that did lock or asks the busy question twice, and the panic hotkey now works while that question is open.
 - The Guide and What's New windows use the app's own colours again, and the example text in the feedback form's title field is light again.

@@ -5,8 +5,9 @@ import VaultBarCore
 /// still means a human typing into VaultBar's popup. Mutating commands send `vaultbar://` links via `open -g`,
 /// which also starts VaultBar if it isn't running.
 enum CommandLineTool {
-    /// `config` and `send` are given by tests only: they must not read the user's config or open a link.
-    static func run(_ arguments: [String], config given: Config? = nil, send: (String) -> Bool = CommandLineTool.send) -> Int32 {
+    /// The parameters after `arguments` are given by tests only: they must not read the user's config or open a link.
+    static func run(_ arguments: [String], config given: Config? = nil, appRunning: () -> Bool = Instance.isAppRunning,
+                    send: (String) -> Bool = CommandLineTool.send) -> Int32 {
         guard let command = CLI.parse(arguments) else {
             printError(CLI.usage)
             return CLIExit.usage.rawValue
@@ -43,7 +44,8 @@ enum CommandLineTool {
             return CLIExit.done.rawValue
         case .lock(let name, let wait):
             guard let vault = vault(name) else { return CLIExit.noSuchVault.rawValue }
-            // Sent even when it reads as locked: the app may be unlocking it right now, and the lock must win.
+            // A running app is asked even when it reads as locked: it may be unlocking it right now, and the lock must win.
+            if HDIUtil.mounted().mountPoint(of: vault) == nil, !appRunning() { return CLIExit.done.rawValue }
             guard send(VaultURL.make(.lock, name: vault.name)) else { return CLIExit.notUnlocked.rawValue }
             return waitUntil(wait) { HDIUtil.mounted().mountPoint(of: vault) == nil }
         case .lockAll(let wait):

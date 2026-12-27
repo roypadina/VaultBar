@@ -27,11 +27,19 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     @MainActor private final class PendingUnlock {
         let vault: Vault
         var attaching = false
+        /// Left when `hdiutil attach` returns, so a quit can wait for it without the main actor.
+        let opening = DispatchGroup()
         /// The lock asked for after the password was sent: the vault is locked again as soon as it opens.
         var stoppedBy: String?
         init(_ vault: Vault) { self.vault = vault }
     }
     private var pendingUnlock: PendingUnlock?
+    /// How long a quit waits for a vault that is opening.
+    var quitWait: TimeInterval = 5
+    /// `hdiutil attach`; tests replace it with one that hangs.
+    var attachImage: @Sendable (String, String?, Bool, Bool, Secret) -> ToolResult = {
+        HDIUtil.attach($0, mountPoint: $1, hidden: $2, readOnly: $3, secret: $4)
+    }
     private var prompting: Bool { pendingUnlock != nil }
     private var pendingForce = Set<String>()
     /// Vaults with a user's lock, or a forced one (panic), in progress: only a repeat that asks for nothing new is dropped.
@@ -288,12 +296,13 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     /// Quitting with a vault unlocked leaves it unguarded, so ask. Logout/restart/shutdown carry a quit reason
     /// (macOS unmounts everything then anyway) and go through without asking.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let opening = lockOpeningVault()
         if Updates.relaunching { return .terminateNow } // Sparkle is installing an update: a prompt would stall it
         if NSAppleEventManager.shared().currentAppleEvent?.attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason)) != nil {
             return .terminateNow
         }
         refresh()
-        let unlocked = config.vaults.filter { mountPoint($0) != nil }
+        let unlocked = config.vaults.filter { mountPoint($0) != nil || $0 == opening }
         guard !unlocked.isEmpty else { return .terminateNow }
         vaultPanel.close()
         NSApp.activate()
@@ -305,8 +314,12 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         alert.addButton(withTitle: "Cancel") // Esc
         switch alert.runModal() {
         case .alertFirstButtonReturn:
+            refresh() // the vault that was opening may be open by now
             for vault in unlocked {
-                guard let mountPoint = mountPoint(vault) else { continue }
+                guard let mountPoint = mountPoint(vault) else {
+                    if vault == opening { return .terminateCancel } // can't lock it yet: stay, it locks when it opens
+                    continue
+                }
                 var result = HDIUtil.detach(mountPoint, force: false)
                 if result.isBusy, confirm("Vault busy — force lock?",
                                           "\(vault.name) is in use. Unsaved changes in open apps may be lost.", "Force Lock") {
@@ -324,6 +337,29 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         default:
             return .terminateCancel
         }
+    }
+
+    /// A quit while a vault is opening counts as a lock request: the prompt closes, or the opening is waited for and
+    /// the vault locked. Returns the vault if that isn't done after `quitWait`: the quit then treats it as an open one.
+    private func lockOpeningVault() -> Vault? {
+        guard let unlock = pendingUnlock else { return nil }
+        stopUnlock(by: "quit")
+        guard unlock.attaching else { return nil }
+        final class Outcome: @unchecked Sendable { var known = false, lockedAt: String? } // read after `done` only
+        let vault = unlock.vault, opening = unlock.opening, outcome = Outcome(), done = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .userInitiated).async {
+            opening.wait()
+            if let mounted = HDIUtil.mountedIfKnown() {
+                outcome.known = true
+                if let mountPoint = mounted.mountPoint(of: vault), HDIUtil.detach(mountPoint, force: true).ok {
+                    outcome.lockedAt = mountPoint
+                }
+            }
+            done.signal()
+        }
+        guard done.wait(timeout: .now() + quitWait) == .success, outcome.known else { return vault }
+        if let mountPoint = outcome.lockedAt { locked(vault, at: mountPoint, reason: "quit", forced: true) }
+        return nil // if the detach failed it is mounted, and the quit sees it like any open vault
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -705,10 +741,17 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         }
         let path = vault.expandedPath, hidden = vault.isHidden
         unlock.attaching = true
+        let attachImage = attachImage, opening = unlock.opening
+        opening.enter()
+        // Started here, not inside the task below: a quit that blocks the main actor must still see it end.
+        let attachment = Task.detached { () -> ToolResult in
+            defer { opening.leave() }
+            return attachImage(path, folder, hidden, readOnly, secret)
+        }
+        inFlight += 1
         Task {
-            let result = await background {
-                HDIUtil.attach(path, mountPoint: folder, hidden: hidden, readOnly: readOnly, secret: secret)
-            }
+            let result = await attachment.value
+            inFlight -= 1
             secret.wipe()
             pendingUnlock = nil
             attaching.remove(vault.name)

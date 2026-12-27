@@ -644,13 +644,15 @@ final class PanelQATests: XCTestCase {
         }
     }
 
-    /// PQ-24: `vaultbar lock` reaches the app even when the vault reads as locked: it may be being unlocked.
-    func test_commandLineLockAlwaysAsksTheApp() {
-        var sent: [String] = []
+    /// PQ-24: `vaultbar lock` of a vault that reads as locked asks a running app (it may be unlocking it) and never starts one.
+    func test_commandLineLockAsksOnlyARunningApp() {
         let vault = Vault(name: "Vav", imagePath: "/private/tmp/vbqa-none/Vav.sparsebundle")
-        let code = CommandLineTool.run(["lock", "Vav"], config: config([vault])) { sent.append($0); return true }
-        XCTAssertEqual(code, 0)
-        XCTAssertEqual(sent, ["vaultbar://lock/Vav"])
+        for running in [true, false] {
+            var sent: [String] = []
+            let code = CommandLineTool.run(["lock", "Vav"], config: config([vault]), appRunning: { running }) { sent.append($0); return true }
+            XCTAssertEqual(code, 0)
+            XCTAssertEqual(sent, running ? ["vaultbar://lock/Vav"] : [], "running: \(running)")
+        }
     }
 
     /// PQ-25: the vault ejected by someone else while the lock runs (a second detach, Finder) is locked, not a failure.
@@ -663,5 +665,92 @@ final class PanelQATests: XCTestCase {
         await wait(4)
         XCTAssertEqual(history(controller), ["Locked Zayin (user)"])
         XCTAssertEqual(dialogs, [])
+    }
+
+    // MARK: quitting while a vault is opening
+
+    private func quit(_ controller: AppController) -> (reply: NSApplication.TerminateReply, seconds: TimeInterval) {
+        let start = Date()
+        let reply = controller.applicationShouldTerminate(NSApp)
+        return (reply, Date().timeIntervalSince(start))
+    }
+
+    /// PQ-26: the quit waits for the opening to end and locks that vault before the app goes.
+    func test_quitDuringAttachLocksFirst() async throws {
+        let vault = try makeVault("Het")
+        let controller = AppController(preview: config([vault]))
+        controller.perform(.open, on: vault, reason: "user")
+        guard await type(password, into: vault) else { return }
+        await wait(0.05) // `hdiutil attach` is running
+        let (reply, seconds) = quit(controller)
+        XCTAssertEqual(reply, .terminateNow)
+        XCTAssertFalse(isMounted(vault))
+        XCTAssertLessThan(seconds, controller.quitWait + 1)
+        XCTAssertTrue(history(controller).contains("Force-locked Het (quit)"), "\(history(controller))")
+        XCTAssertEqual(dialogs, [])
+        await wait(3)
+        XCTAssertFalse(isMounted(vault))
+        XCTAssertEqual(opened, [])
+    }
+
+    /// PQ-27: with no password sent yet the prompt closes and the quit goes ahead.
+    func test_quitWithThePromptUpClosesIt() async throws {
+        let vault = try makeVault("Tet")
+        let controller = AppController(preview: config([vault]))
+        controller.perform(.unlock, on: vault, reason: "user")
+        await wait(0.5)
+        XCTAssertEqual(quit(controller).reply, .terminateNow)
+        _ = await type(password, into: vault) // a late Return on the closed prompt
+        await wait(3)
+        XCTAssertFalse(isMounted(vault))
+    }
+
+    private func logOutEvent() {
+        let event = NSAppleEventDescriptor(eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEQuitApplication),
+                                           targetDescriptor: nil, returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+        event.setAttribute(NSAppleEventDescriptor(enumCode: OSType(kAELogOut)), forKeyword: AEKeyword(kAEQuitReason))
+        let current: @convention(block) (AnyObject) -> NSAppleEventDescriptor? = { _ in event }
+        stub(NSAppleEventManager.self, "currentAppleEvent", current)
+    }
+
+    /// An opening that doesn't end: `hdiutil` stands in as a sleep, nothing is mounted.
+    private func hangingUnlock(_ name: String) async -> AppController? {
+        let vault = Vault(name: name, imagePath: "/private/tmp/vbqa-none/\(name).sparsebundle")
+        let controller = AppController(preview: config([vault]))
+        controller.quitWait = 2
+        controller.attachImage = { _, _, _, _, _ in
+            Thread.sleep(forTimeInterval: 6)
+            return ToolResult(status: 1, stdout: "", output: "stub")
+        }
+        controller.perform(.unlock, on: vault, reason: "user")
+        guard await type(password, into: vault) else { return nil }
+        await wait(0.05)
+        return controller
+    }
+
+    /// PQ-28: after a few seconds the quit does what it does for an open vault: it asks, and says which.
+    func test_quitGivesUpAndAsks() async throws {
+        guard let controller = await hangingUnlock("Yod") else { return }
+        reply = .alertFirstButtonReturn // Lock All & Quit: it can't be locked yet, so the app stays
+        var answer = quit(controller)
+        XCTAssertEqual(answer.reply, .terminateCancel)
+        XCTAssertEqual(dialogs, ["Quit VaultBar?"])
+        XCTAssertLessThan(answer.seconds, 4)
+        XCTAssertGreaterThan(answer.seconds, 1.5)
+        reply = .alertSecondButtonReturn // Quit
+        answer = quit(controller)
+        XCTAssertEqual(answer.reply, .terminateNow)
+        await wait(7) // let the stand-in end
+    }
+
+    /// PQ-29: a log-out or restart is never held longer than that, and never asked.
+    func test_logOutIsNotHeld() async throws {
+        guard let controller = await hangingUnlock("Kaf") else { return }
+        logOutEvent()
+        let answer = quit(controller)
+        XCTAssertEqual(answer.reply, .terminateNow)
+        XCTAssertLessThan(answer.seconds, 4)
+        XCTAssertEqual(dialogs, [])
+        await wait(7)
     }
 }
