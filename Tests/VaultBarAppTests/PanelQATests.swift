@@ -326,6 +326,30 @@ final class PanelQATests: XCTestCase {
         }
     }
 
+    // MARK: idle auto-lock under a message
+
+    /// PQ-30: the idle check runs while a message or a menu is open, and nothing queued for later (the next dialog, the
+    /// prompt) opens from inside it.
+    func test_idleCheckRunsUnderAMessage() {
+        for mode in [RunLoop.Mode.modalPanel, .eventTracking] {
+            let vault = Vault(name: "Alpha", imagePath: "/Users/alice/Vaults/Alpha.sparsebundle")
+            let controller = AppController(preview: config([vault]))
+            controller.idleTime = { 3600 }
+            controller.perform(.unlock, on: vault, reason: "user") // the idle check cancels it, which shows it ran
+            var openedEarly = false
+            RunLoop.main.perform(inModes: [.default]) { openedEarly = true }
+            let timer = controller.startTicking(every: 0.05)
+            let end = Date().addingTimeInterval(5)
+            while Date() < end, history(controller).isEmpty { RunLoop.main.run(mode: mode, before: Date().addingTimeInterval(0.1)) }
+            XCTAssertEqual(history(controller), ["Unlock of Alpha cancelled: idle 15 min"], mode.rawValue)
+            for _ in 0..<5 { controller.refresh() } // each runs hdiutil on the main thread, as every tick does
+            timer.invalidate()
+            XCTAssertFalse(openedEarly, mode.rawValue)
+            RunLoop.main.run(mode: .default, before: Date()) // leave nothing queued for the next test
+        }
+        XCTAssertEqual(dialogs, [])
+    }
+
     // MARK: keys and missing image
 
     private final class KeyWindow: NSWindow {

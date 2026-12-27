@@ -41,7 +41,7 @@ scheme), installs its login agent and removes everything again at the end.
 
 - `Sources/VaultBarCore` — pure, tested logic: config, `hdiutil` runner and parsing, URL routing, Raycast scripts,
   sync-folder check, auto-lock pause and force decisions.
-- `Sources/VaultBarApp` — the AppKit/SwiftUI menu bar app: status item, password popup, auto-lock, Settings,
+- `Sources/VaultBarApp` — the AppKit/SwiftUI menu bar app: status item, panel, password popup, auto-lock, Settings,
   New Vault, About.
 - `Tests/VaultBarCoreTests` — Swift Testing suite for the core (plus the gated end-to-end test).
 - `Assets/icons` — SVG sources for the app and menu bar icons; regenerate the PNG/icns with
@@ -63,7 +63,7 @@ scheme), installs its login agent and removes everything again at the end.
 3. Match the surrounding style; no drive-by refactors. A change users can see (new feature, changed behaviour, moved or
    renamed control) also updates `Sources/VaultBarApp/GuideContent.swift`: a What's New page stamped `"NEXT"` (or
    `updated: "NEXT"` + `changed:` on the feature's existing page), every guide page that describes it, and the
-   CHANGELOG. Fixes get no page. `swift test --filter VaultBarAppTests` checks the pages;
+   CHANGELOG. Fixes people notice go on its `fixes` page. `swift test --filter VaultBarAppTests` checks the pages;
    `dist/VaultBar.app/Contents/MacOS/VaultBar --render-guide <dir>` renders them, light and dark.
 4. Open a **Pull Request** against `main`. CI must be green and the maintainer must approve.
 

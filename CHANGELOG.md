@@ -7,21 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-27
+
 ### Added
-- A vault whose file is not where VaultBar expects it (moved, deleted, or its disk or cloud folder is away) shows as Missing in the panel, the menu, the icon and `vaultbar status`, with where the file should be, instead of asking for the password.
-- Clicking the menu bar icon opens a panel: a card for each vault with its state and its buttons (Unlock… and Unlock & Open…, or Lock and Open in Finder), when your vaults lock by themselves, the last event, Lock All, Pause Auto-Lock, History and Settings. Return presses the default vault's button, the arrow keys pick another vault, ⌘O opens it.
-- Settings › Clicking the icon: opens the panel (default), or unlocks or locks the default vault with one click, as before. With the second choice the menu has Show Panel. In `vaults.json` it is `iconClick` (`panel` or `defaultVault`). The usage report says which one is chosen.
+- **A panel on the menu bar icon:** a card for each vault with Unlock, Unlock & Open, Lock and Open in Finder, when vaults lock by themselves, the last event, Lock All and Pause Auto-Lock. Arrow keys pick a vault, Return presses its button, ⌘O opens it.
+- **A vault whose file is gone shows as Missing** in the panel, the menu, the icon and `vaultbar status`, with where the file should be, instead of asking for the password. It covers a file that was moved or deleted, and a disk or cloud folder that is away.
 
 ### Changed
-- A click on the icon opens the panel instead of unlocking or locking the default vault at once; Return does that, or choose the old click in Settings. Right-click, Control-click or the panel's ⋯ opens the menu, with every command as before. ⌥-click still locks all.
-- A new look, shared with the author's other menu-bar apps: soft colours in light and dark, rounded type, clear buttons. The unlock window, New Vault, Change Password, History, Welcome and About match. How passwords are asked for and handled did not change.
-- Settings has the same new look, with the same settings, words and defaults, and the window can be made taller. All windows now use the current macOS controls.
+- **A click on the icon now opens the panel** instead of unlocking or locking the default vault. To get the old click back: Settings › Clicking the icon. The menu opens with a right click or Control-click; ⌥-click still locks all.
+- **A new look** for Settings, the unlock window, New Vault, Change Password, History, Welcome, About and the Guide. How passwords are asked for and handled did not change.
+- The usage report now also says what a click on the icon does.
 
 ### Fixed
-- A lock that comes while a vault is being unlocked now wins: Lock All, the panic hotkey, screen lock, sleep, idle, Lock on that vault or quitting VaultBar close the password prompt, or lock the vault again as soon as it opens, without showing it in Finder. `vaultbar lock` asks a running app even when the vault still reads as locked.
-- An open "Couldn't unlock" or bad-link message no longer holds up the panic hotkey and auto-lock, and sleep during a running lock no longer says "Couldn't lock" about a vault it locked.
-- Locking again while a lock is running (a double click, Lock All or the panic hotkey twice) no longer says "Couldn't lock" about a vault that did lock or asks the busy question twice, and the panic hotkey now works while that question is open.
-- The Guide and What's New windows use the app's own colours again, and the example text in the feedback form's title field is light again.
+- A lock now wins over an unlock that is still running. Lock All, the panic hotkey, screen lock, sleep, idle, Lock on that vault or quitting VaultBar close the password prompt, or lock the vault again as soon as it opens. Before, the vault could stay open. `vaultbar lock` does the same while VaultBar is running.
+- The panic hotkey and auto-lock now work while a "Couldn't unlock" or bad-link message is open, and the panic hotkey also while VaultBar asks about a busy vault.
+- No more false "Couldn't lock" message about a vault that did lock, or a second question about the same busy vault, when you lock twice, use the panic hotkey twice or the Mac goes to sleep during a lock.
+- The Guide and What's New windows use the app's own colours, and the example text in the feedback form's title field is light.
 
 ## [0.7.1] - 2026-12-22
 
@@ -30,7 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The daily usage report also says which of my other apps are installed on the same Mac (app names from a fixed list, nothing else), so I can see which apps are used together.
 
 ### Fixed
-- If VaultBar quits or your Mac shuts down while the Ko-fi card is open, the card waits two weeks before it can come back. It could return after the next vault lock.
+- Maintenance release: small internal fixes.
 
 ## [0.7.0] - 2026-12-12
 

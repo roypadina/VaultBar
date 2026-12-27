@@ -65,6 +65,9 @@ public enum Tool {
         process.standardError = stderr
         let input = secret.map { _ in Pipe() }
         process.standardInput = input ?? FileHandle.nullDevice
+        // Not waitUntilExit(): on the main thread it runs the run loop, so a queued dialog could open in the middle of this.
+        let exited = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in exited.signal() }
         do {
             try process.run()
         } catch {
@@ -79,7 +82,7 @@ public enum Tool {
         // Outputs here are tiny, so reading the pipes one after the other can't fill and block either.
         let out = String(decoding: stdout.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         let err = String(decoding: stderr.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        process.waitUntilExit()
+        exited.wait()
         let text = (out + err).split(separator: "\n").filter { !$0.contains("is deprecated") }.joined(separator: "\n")
         return ToolResult(status: process.terminationStatus, stdout: out, output: text)
     }

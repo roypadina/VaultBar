@@ -39,6 +39,8 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     var imageIsGone: (Vault) -> Bool = { $0.imageIsGone }
     /// Vaults that aren't mounted and whose image file isn't there; `refresh` looks again, so one comes back by itself.
     private(set) var missing: Set<String> = [] { willSet { if newValue != missing { objectWillChange.send() } } }
+    /// How long nobody has typed or moved the mouse, for the idle check; tests replace it.
+    lazy var idleTime: () -> TimeInterval = { [unowned self] in idleSeconds() }
     /// `hdiutil attach`; tests replace it with one that hangs.
     var attachImage: @Sendable (String, String?, Bool, Bool, Secret) -> ToolResult = {
         HDIUtil.attach($0, mountPoint: $1, hidden: $2, readOnly: $3, secret: $4)
@@ -173,9 +175,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         ) { _ in
             MainActor.assumeIsolated { self.screenLocked = false }
         }
-        Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { _ in
-            MainActor.assumeIsolated { self.tick() }
-        }
+        startTicking(every: 30)
         refresh()
         removeStaleMountFolders() // a crash or force quit can leave one behind
         setUpNotifications()
@@ -992,7 +992,17 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         refresh()
     }
 
-    /// Every 30 s, and when a pause runs out.
+    /// Common modes: idle auto-lock must also work while a message or a menu is open.
+    @discardableResult
+    func startTicking(every interval: TimeInterval) -> Timer {
+        let timer = Timer(timeInterval: interval, repeats: true) { _ in
+            MainActor.assumeIsolated { self.tick() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        return timer
+    }
+
+    /// Every 30 s, and when a pause runs out. Can run inside a modal dialog: it must open no dialog itself.
     private func tick() {
         if pause.expire() {
             log.notice("auto-lock pause expired")
@@ -1009,7 +1019,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     private func checkIdle() {
-        if pause.shouldAutoLock(.idle, settings: config.autoLock, idleSeconds: idleSeconds()) {
+        if pause.shouldAutoLock(.idle, settings: config.autoLock, idleSeconds: idleTime()) {
             autoLock(.idle, reason: "idle \(config.autoLock.idleMinutes) min", forceAfter: 60)
         }
     }

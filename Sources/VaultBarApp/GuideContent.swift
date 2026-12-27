@@ -27,7 +27,7 @@ enum GuideApp {
     static let reviewedFor = "0.7.1"
 
     static let tour: [GuidePage] = [
-        GuidePage(tour: "menu-bar", introduced: "0.6.0", updated: "NEXT", changed: "A click opens a panel with a card for each vault; right-click for the menu.",
+        GuidePage(tour: "menu-bar", introduced: "0.6.0", updated: "0.8.0", changed: "A click opens a panel with a card for each vault; right-click for the menu.",
                   title: "VaultBar lives in the menu bar",
                   text: "Click the notebook icon for a card per vault; Return unlocks or locks the default one. Settings › Clicking the icon makes one click do that. Right-click or Control-click for the menu, with VaultBar Guide to open this guide again.",
                   picture: "The menu bar notebook icon with its panel open: the Work vault is locked, with Unlock and Unlock & Open buttons.", art: .menuBar),
@@ -64,13 +64,13 @@ enum GuideApp {
                   title: "New: the VaultBar Guide",
                   text: "A short guide walks through unlocking, auto-lock, the panic hotkey, vault options and scripting. Open it any time from VaultBar Guide in the menu bar menu, in About or in Settings.",
                   picture: "The first page of the VaultBar Guide.", art: .menuBar, guide: "menu-bar"),
-        GuidePage(news: "panel", introduced: "NEXT",
+        GuidePage(news: "panel", introduced: "0.8.0",
                   title: "A click now opens a panel",
                   text: "The menu bar icon opens a card per vault with its Unlock or Lock button; Return presses the default vault's. To unlock or lock it with one click as before, change Clicking the icon in Settings. Right-click opens the full menu.",
                   picture: "The menu bar notebook icon with its panel open: the Work vault is locked, with Unlock and Unlock & Open buttons.", art: .menuBar, guide: "menu-bar"),
-        GuidePage(news: "fixes", introduced: "0.7.1",
+        GuidePage(news: "fixes", introduced: "0.7.1", updated: "0.8.0", changed: "Lists the fixes in this update",
                   title: "Fixes in this update",
-                  text: "If VaultBar quits or your Mac shuts down while the Ko-fi card is open, the card now waits two weeks before it can come back.",
+                  text: "Lock All, the panic hotkey, sleep or quitting during an unlock now locks that vault too. The panic hotkey and auto-lock also work while a message is open, and locking twice shows no false error. The Guide uses the app's own colours.",
                   picture: "The menu bar notebook icon with its panel open: the Work vault is locked, with Unlock and Unlock & Open buttons.", art: .menuBar)
     ]
 }
