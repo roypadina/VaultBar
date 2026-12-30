@@ -1539,6 +1539,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         }
         let window = make()
         windows[id] = window
+        if id == "welcome" { UsageData.holdUntilClosed(window) }
         if id == "settings" { UsageData.count("settingsOpened") }  // a new window, not a re-focus
         // Release the window on close, so a closed one doesn't keep its view alive.
         Task { [weak self] in

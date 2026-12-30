@@ -30,6 +30,7 @@ struct WelcomeView: View {
                 Toggle("Launch at login", isOn: controller.binding(\.launchAtLogin))
                 Text("Auto-lock only works while VaultBar is running.").font(PDType.meta).foregroundStyle(Theme.look.secondaryInk)
             }
+            UsageDataWelcomeToggle()
             SupportBox()
             HStack {
                 Button("Open Settings", action: onOpenSettings).pdButton(tip: "Add your first vault")
@@ -39,7 +40,7 @@ struct WelcomeView: View {
         }
         .foregroundStyle(Theme.look.ink)
         .padding(24)
-        .frame(width: 440)
+        .frame(width: 480)
         .windowLook()
     }
 
@@ -68,5 +69,25 @@ struct SupportBox: View {
         }
         .padding(12)
         .pdCard()
+    }
+}
+
+/// The switch with one short line, for the Welcome window.
+@MainActor
+struct UsageDataWelcomeToggle: View {
+    @State private var on = UsageData.enabled
+
+    var body: some View {
+        if !UsageData.endpoint().isEmpty {
+            PDGroup {
+                PDToggle("Share anonymous usage data",
+                         caption: "Once a day, with a random ID: app and macOS versions, settings, use counts and which of my other apps are installed. Change it later in Settings › Usage Data.",
+                         isOn: Binding(get: { on }, set: {
+                             on = $0
+                             UsageData.enabled = $0
+                         }))
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }

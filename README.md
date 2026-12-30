@@ -361,7 +361,7 @@ Tipped on [Ko-fi](https://ko-fi.com/roypadina)? Add your Ko-fi name to the reque
 
 The complete list of fields is one function: `UsageData.report` in [UsageData.swift](Sources/VaultBarApp/UsageData.swift). The report goes through a small relay I run on Cloudflare, which stores it and forwards it to [TelemetryDeck](https://telemetrydeck.com) (EU-hosted, built for privacy). Neither stores your IP address. The first report waits at least 24 hours after you install or update to a version that has the switch.
 
-**Turn it off:** Settings → Usage Data, or `defaults write com.padina.vaultbar usageDataEnabled -bool false`. Off deletes the random ID and any counts not yet sent, and nothing more is sent.
+**Turn it off:** Welcome, Settings → Usage Data, or `defaults write com.padina.vaultbar usageDataEnabled -bool false`. Off deletes the random ID and any counts not yet sent, and nothing more is sent.
 
 **Bug reports and feature requests** you send from the app go through the same relay and become public GitHub issues. They hold what you type, the app and Mac details shown under the checkbox (app and macOS version, Apple Silicon or Intel, launch at login on/off, whether the login agent is loaded, how many vaults you have; ticked by default, untick to leave them out) and how long the form was open (a bot check, not kept). They never hold vault names, paths or the History window. Source builds (without the release relay) open GitHub in your browser instead and send nothing.
 
