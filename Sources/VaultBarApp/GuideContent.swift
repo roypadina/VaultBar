@@ -24,7 +24,7 @@ enum GuideApp {
     }
 
     /// A release with Added/Changed entries that deliberately gets no What's New page: set to that version.
-    static let reviewedFor = "0.7.1"
+    static let reviewedFor = "0.8.1"
 
     static let tour: [GuidePage] = [
         GuidePage(tour: "menu-bar", introduced: "0.6.0", updated: "0.8.0", changed: "A click opens a panel with a card for each vault; right-click for the menu.",
@@ -68,9 +68,9 @@ enum GuideApp {
                   title: "A click now opens a panel",
                   text: "The menu bar icon opens a card per vault with its Unlock or Lock button; Return presses the default vault's. To unlock or lock it with one click as before, change Clicking the icon in Settings. Right-click opens the full menu.",
                   picture: "The menu bar notebook icon with its panel open: the Work vault is locked, with Unlock and Unlock & Open buttons.", art: .menuBar, guide: "menu-bar"),
-        GuidePage(news: "fixes", introduced: "0.7.1", updated: "0.8.0", changed: "Lists the fixes in this update",
+        GuidePage(news: "fixes", introduced: "0.7.1", updated: "0.8.1", changed: "Lists the fixes in this update",
                   title: "Fixes in this update",
-                  text: "Lock All, the panic hotkey, sleep or quitting during an unlock now locks that vault too. The panic hotkey and auto-lock also work while a message is open, and locking twice shows no false error. The Guide uses the app's own colours.",
+                  text: "A report or a request you typed but did not send is back when you open its window again, also after a quit, an update or a crash.",
                   picture: "The menu bar notebook icon with its panel open: the Work vault is locked, with Unlock and Unlock & Open buttons.", art: .menuBar)
     ]
 }
