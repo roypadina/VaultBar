@@ -68,6 +68,10 @@ enum GuideApp {
                   title: "A click now opens a panel",
                   text: "The menu bar icon opens a card per vault with its Unlock or Lock button; Return presses the default vault's. To unlock or lock it with one click as before, change Clicking the icon in Settings. Right-click opens the full menu.",
                   picture: "The menu bar notebook icon with its panel open: the Work vault is locked, with Unlock and Unlock & Open buttons.", art: .menuBar, guide: "menu-bar"),
+        GuidePage(news: "update-choice", introduced: "NEXT",
+                  title: "Choose when updates appear",
+                  text: "In Settings › Updates, choose how often to hear about new versions. Choose Quietly to see updates in Settings and the menu. Drag the pop-up to move it or click Later for a reminder.",
+                  picture: "The update choices in Settings.", art: .updates),
         GuidePage(news: "fixes", introduced: "0.7.1", updated: "0.8.1", changed: "Lists the fixes in this update",
                   title: "Fixes in this update",
                   text: "A report or a request you typed but did not send is back when you open its window again, also after a quit, an update or a crash.",
@@ -76,7 +80,7 @@ enum GuideApp {
 }
 
 /// One picture per page; a What's New page adds its case here and its view in `GuidePicture`.
-enum GuideArt: CaseIterable { case menuBar, newVault, unlock, autoLock, panic, vaultOptions, scripts }
+enum GuideArt: CaseIterable { case menuBar, newVault, unlock, autoLock, panic, vaultOptions, scripts, updates }
 
 /// One page's picture: a drawn copy of VaultBar's menu, prompt or Settings rows with the app's real labels and made-up
 /// vaults (Work, Photos). Never the user's config or mounted volumes, inert, fits 512 × 250.
@@ -87,6 +91,11 @@ struct GuidePicture: View {
 
     @ViewBuilder private var picture: some View {
         switch art {
+        case .updates:
+            UpdateSettingsRows(choice: .constant(.quiet), quietPopUp: .constant(false),
+                               automaticInstall: false, version: "2.4.0", canCheck: true,
+                               showWhatsNew: {}, check: {})
+                .frame(width: 470)
         case .menuBar: menuBar
         case .newVault: newVault
         case .unlock: unlock

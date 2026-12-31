@@ -37,6 +37,7 @@ cp "$BIN_DIR/VaultBarApp" "$MACOS_DIR/$APP_NAME"
 mkdir -p "$CONTENTS_DIR/Frameworks"
 ditto "$BIN_DIR/Sparkle.framework" "$CONTENTS_DIR/Frameworks/Sparkle.framework"
 cp Assets/icons/AppIcon.icns Assets/icons/menubar-*.png "$RESOURCES_DIR/"
+cp CHANGELOG.md "$RESOURCES_DIR/"
 
 if [[ -n "$TEST_CONFIG_DIR" ]]; then
     EXTRA_KEYS="<key>VBConfigDirectory</key><string>$TEST_CONFIG_DIR</string><key>VBHeadless</key><true/>"
@@ -156,8 +157,8 @@ if [[ -n "$RELEASE" ]]; then
     if [[ "$("$SPARKLE/generate_keys" -p 2>/dev/null || true)" == "$(/usr/libexec/PlistBuddy -c 'Print SUPublicEDKey' "$CONTENTS_DIR/Info.plist")" ]]; then
         FEED_DIR=$(mktemp -d)
         cp "$ZIP" "$FEED_DIR/"
-        # This version's CHANGELOG section becomes the update prompt's release notes.
-        awk -v v="## [$VERSION]" 'index($0, v) == 1 {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > "$FEED_DIR/$APP_NAME.md"
+        # Include the offered release and its history so the app can show every change since the installed version.
+        awk -v v="## [$VERSION]" 'index($0, v) == 1 {f=1} /^\[[^]]+\]:/ {next} f' CHANGELOG.md > "$FEED_DIR/$APP_NAME.md"
         rm -f "$DIST_DIR/appcast.xml"  # generate_appcast merges into an existing file
         "$SPARKLE/generate_appcast" --embed-release-notes \
             --download-url-prefix "https://github.com/roypadina/VaultBar/releases/download/v$VERSION/" \

@@ -563,7 +563,9 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         }
         menu.addItem(menuItem("History", #selector(showHistory)))
         menu.addItem(.separator())
-        menu.addItem(menuItem(Updates.menuTitle, #selector(checkForUpdates)))
+        let update = menuItem(Updates.menuTitle, #selector(checkForUpdates))
+        update.isEnabled = Updates.canCheck
+        menu.addItem(update)
         menu.addItem(menuItem("New Vault…", #selector(newVault)))
         menu.addItem(menuItem("Add Existing Vault…", #selector(addExisting)))
         menu.addItem(menuItem("Settings…", #selector(showSettings), key: ","))
@@ -607,7 +609,8 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         DispatchQueue.main.async { if let button = self.statusItem?.button { self.vaultPanel.open(under: button) } }
     }
 
-    @objc func checkForUpdates() { vaultPanel.close(); Updates.check() }
+    @objc func checkForUpdates() { Updates.check() }
+    func closePanelForUpdate() { vaultPanel.close() }
     @objc private func showGuide() { supportPromptMakeWay(); GuideWindow.showTour() }
     @objc private func showNews() { supportPromptMakeWay(); GuideWindow.showNews() }
     @objc private func showAllNews() { supportPromptMakeWay(); GuideWindow.showAllNews() }
@@ -1444,7 +1447,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
 
     /// VaultBar's own UI (unlock prompt, a window, a dialog) comes first: the panel closes, a pending try is dropped, and a card still
     /// unanswered counts as "Ask me in 2 weeks".
-    private func supportPromptMakeWay() {
+    func supportPromptMakeWay() {
         vaultPanel.close()
         supportPromptTask?.cancel()
         if supportPromptShowing {

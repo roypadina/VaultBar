@@ -155,7 +155,7 @@ xattr -dr com.apple.quarantine /Applications/VaultBar.app
 Or download `VaultBar.zip` from the [latest release](https://github.com/roypadina/VaultBar/releases/latest),
 unzip it and move `VaultBar.app` to `/Applications`.
 
-**Updates** from inside the app (0.4.0 and later): on its second launch VaultBar asks once whether to check for updates automatically. With your yes it checks once a day (it downloads the release feed from GitHub and sends nothing about you) and asks before installing a new version. Check by hand with **Check for Updates…** in the menu bar menu, About or Settings. Updates are signed and need no `xattr` step. Installing one quits VaultBar without the "Quit VaultBar?" prompt and starts the new version; any unlocked vault stays unlocked, and auto-lock is off for the few seconds in between.
+**Updates**. In **Settings → Updates**, choose **Right away**, **Once a week**, **Quietly** or **Never check**. Quietly keeps the offer in Settings and the menu. Use **Check for Updates…** to check now. Updates are signed and need no `xattr` step. Installing one quits VaultBar without the "Quit VaultBar?" prompt and starts the new version; any unlocked vault stays unlocked, and auto-lock is off for the few seconds in between.
 
 **Upgrades** (`brew upgrade --cask vaultbar`) are picked up automatically: within about 30 s, once nothing is in
 progress, the running VaultBar starts the new version and quits as soon as it has taken over, so from 0.2.1 on
@@ -356,7 +356,7 @@ Tipped on [Ko-fi](https://ko-fi.com/roypadina)? Add your Ko-fi name to the reque
 - how long ago VaultBar was installed, in ranges (0, 1, 2–7, 8–30, 31–90, 91+ days);
 - which of my other apps are installed on this Mac: only their names, checked against a fixed list of my apps (for example MeetAlert or PullPing);
 - which settings are on: booleans, choices and count ranges (0, 1–2, 3–5, 6–10, 11+), such as how many vaults you have, which auto-lock triggers are on, whether the idle time is the default, whether the panic hotkey is on (and which of the 4 presets, by number), whether a default vault is set, what a click on the icon does and whether Raycast scripts are written ([the full list](Sources/VaultBarApp/AppController.swift), `usageSettings()`);
-- how VaultBar was installed (Homebrew, downloaded into Applications, or elsewhere; found from Homebrew's folder names and links, no file is read) and its update settings (automatic checks on, off or not asked yet, automatic install on/off, whether you skipped a version);
+- how VaultBar was installed (Homebrew, downloaded into Applications, or elsewhere; found from Homebrew's folder names and links, no file is read) and its update settings (update choice, automatic install on/off, whether you skipped a version);
 - counts since the last report: launches, launches after a run that did not quit normally (a crash, force quit or power loss), Settings, the Guide and What's New opened by you, vaults unlocked, locks by you, auto-locks (sleep, screen lock, idle), panic-hotkey locks, and which button you chose on the feedback and Ko-fi cards.
 
 The complete list of fields is one function: `UsageData.report` in [UsageData.swift](Sources/VaultBarApp/UsageData.swift). The report goes through a small relay I run on Cloudflare, which stores it and forwards it to [TelemetryDeck](https://telemetrydeck.com) (EU-hosted, built for privacy). Neither stores your IP address. The first report waits at least 24 hours after you install or update to a version that has the switch.

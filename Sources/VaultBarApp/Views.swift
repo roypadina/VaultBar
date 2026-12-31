@@ -118,13 +118,12 @@ struct SettingsView: View {
                         .pdButton(small: true, tip: "A short tour of unlocking, auto-lock, the panic hotkey, vault options and scripting")
                 }
             }
+            UpdateSettingsGroup(notice: Updates.notice)
             PDGroup {
                 PDLine("VaultBar \(version)") {
                     HStack {
                         Button("Welcome Guide…") { controller.showWelcome() }
                             .pdButton(small: true, tip: "The window from the first launch")
-                        Button("Check for Updates…") { controller.checkForUpdates() }
-                            .pdButton(small: true, tip: "Look for a newer version")
                         Button("About…") { controller.showAbout() }
                             .pdButton(small: true, tip: "Who made it, and where to report an issue")
                     }
@@ -363,7 +362,7 @@ struct AboutView: View {
                 Text("Version \(info["CFBundleShortVersionString"] as? String ?? "") (\(info["CFBundleVersion"] as? String ?? ""))")
                     .font(.callout)
                     .foregroundStyle(Theme.look.secondaryInk)
-                Button("Check for Updates…") { Updates.check() }.pdButton(tip: "Look for a newer version").padding(.top, 4)
+                Button("Check for Updates…") { Updates.notice.checkForUpdates() }.pdButton(tip: "Look for a newer version").padding(.top, 4)
             }
 
             VStack(spacing: 8) {
