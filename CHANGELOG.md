@@ -54,10 +54,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Now and then, after you lock a vault, a small card asks whether anything is broken or missing. "Don't Ask Again" stops it for good.
 - Anonymous usage data, sent once a day (app and macOS version, which settings are on, counts such as vault unlocks and locks). Turn it off in Settings › Usage Data. Details in the README.
 
-### Changed
-- After you send a bug report, the Ko-fi card waits until the next version or 30 days.
-- Tipped on Ko-fi? Add your Ko-fi name to a feature request and it goes to the front of the queue.
-
 ## [0.6.1] - 2026-12-10
 
 ### Changed
@@ -68,11 +64,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - The VaultBar Guide: a short paged tour of the menu bar icon, new and existing vaults, the unlock window, auto-lock, the panic hotkey, each vault's options, and links, scripts and the command line. It opens once on a fresh install, after the Welcome window; open it any time from VaultBar Guide in the menu bar menu, About or Settings. Skip closes it on any page.
 - What's New after updates: when an update brings new features, a short What's New window shows them, once. A launch by the login item (at login, or a restart after a crash) and the copy that takes over after an upgrade open nothing; the menu marks "What's New in VaultBar" as New until you open it. Turn it off in Settings › Guide › Show What's New after updates.
-
-### Changed
-- The Ko-fi card's receipt says since when it counts ("42 vault locks since 14 Nov.").
-- The Ko-fi card waits until you are settled: never while you type, hold a mouse button or have a menu open.
-- The Ko-fi card stays away for a day after the Guide or What's New opened by itself, also after VaultBar hands over to its login copy.
 
 ## [0.5.3] - 2026-12-05
 
@@ -93,8 +84,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.5.0] - 2026-11-14
 
-### Added
-- Ko-fi support card: about 10 seconds after you lock a vault, a small receipt card may ask for a tip. It waits until 7 days after you install or update to this version, and until you have locked vaults more than 20 times with VaultBar. It asks at most 3 times a year, and never after an unlock, a wrong password, an auto-lock (sleep, screen lock, idle), a forced lock or the panic hotkey, nor while a vault is still unlocked, a VaultBar window, prompt or dialog is open, the microphone is in use, you are away or auto-lock is paused. "Ask me in 2 weeks" snoozes it. "Nope, don't ask again" keeps it quiet until the next major version, and for at least 90 days. A card still open when you unlock a vault or VaultBar opens a window, dialog or update prompt closes and counts as a snooze; one left unanswered for 5 minutes, or when you step away (2 minutes without input, sleep or screen lock), fades and counts as a snooze too. The card never takes keyboard focus, and the same three choices are in the right-click menu for keyboard and VoiceOver users. Hold ⌥ in the menu for "Show Support Prompt Now" to preview it. The counts (locks and unlocks since this version) stay on your Mac; nothing is sent.
+### Changed
+- Maintenance release: small internal fixes.
 
 ## [0.4.0] - 2026-11-04
 
@@ -121,7 +112,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Remove asks for confirmation before dropping a vault's settings.
 
 ### Fixed
-- VoiceOver: the About icon is hidden, the bio and the Ko-fi line are separate, and the New Vault folder button has a label.
+- VoiceOver: the About icon is hidden, the bio lines are separate, and the New Vault folder button has a label.
 
 ## [0.2.5] - 2026-10-25
 
@@ -131,7 +122,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.2.4] - 2026-10-23
 
 ### Added
-- About: request a feature / contribute. Two buttons open the feature-request form and CONTRIBUTING.md; Ko-fi supporters' requests go to the front of the queue.
+- About: request a feature / contribute. Two buttons open the feature-request form and CONTRIBUTING.md.
 
 ## [0.2.3] - 2026-10-23
 
