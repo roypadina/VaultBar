@@ -68,7 +68,7 @@ enum GuideApp {
                   title: "A click now opens a panel",
                   text: "The menu bar icon opens a card per vault with its Unlock or Lock button; Return presses the default vault's. To unlock or lock it with one click as before, change Clicking the icon in Settings. Right-click opens the full menu.",
                   picture: "The menu bar notebook icon with its panel open: the Work vault is locked, with Unlock and Unlock & Open buttons.", art: .menuBar, guide: "menu-bar"),
-        GuidePage(news: "update-choice", introduced: "NEXT",
+        GuidePage(news: "update-choice", introduced: "0.9.0",
                   title: "Choose when updates appear",
                   text: "In Settings › Updates, choose when a pop-up tells you about a new version: when it is out, once a week or never. Settings and the menu always show it. Drag the pop-up to move it or click Later for a reminder.",
                   picture: "The update choices in Settings.", art: .updates),
