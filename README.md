@@ -155,7 +155,7 @@ xattr -dr com.apple.quarantine /Applications/VaultBar.app
 Or download `VaultBar.zip` from the [latest release](https://github.com/roypadina/VaultBar/releases/latest),
 unzip it and move `VaultBar.app` to `/Applications`.
 
-**Updates**. In **Settings → Updates**, choose **Right away**, **Once a week**, **Quietly** or **Never check**. Quietly keeps the offer in Settings and the menu. Use **Check for Updates…** to check now. Updates are signed and need no `xattr` step. Installing one quits VaultBar without the "Quit VaultBar?" prompt and starts the new version; any unlocked vault stays unlocked, and auto-lock is off for the few seconds in between.
+**Updates**. In **Settings → Updates**, choose when a pop-up tells you about a new version: **When it is out**, **Once a week** or **Never**. A new version always shows in Settings and the menu. Turn off **Check for new versions every day** to stop the checks. Use **Check for Updates…** to check now. Updates are signed and need no `xattr` step. Installing one quits VaultBar without the "Quit VaultBar?" prompt and starts the new version; any unlocked vault stays unlocked, and auto-lock is off for the few seconds in between.
 
 **Upgrades** (`brew upgrade --cask vaultbar`) are picked up automatically: within about 30 s, once nothing is in
 progress, the running VaultBar starts the new version and quits as soon as it has taken over, so from 0.2.1 on

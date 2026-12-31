@@ -4,6 +4,7 @@ import Sparkle
 @MainActor enum Updates {
     static let notice = UpdateNotice(
         name: "VaultBar", theme: Theme.look,
+        releaseNotes: URL(string: "https://github.com/roypadina/VaultBar/blob/main/CHANGELOG.md")!,
         isBusy: { GuideWindow.isShowing || GuideApp.isBusy },
         makeWay: { (NSApp.delegate as? AppController)?.supportPromptMakeWay() },
         userCheck: { updater in (NSApp.delegate as? AppController)?.closePanelForUpdate(); updater.checkForUpdates() })
